@@ -14,7 +14,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from . import __version__, audit, barcode, concordance, families, family_effect, inversions, network, nomination, opposite, qc, relatedness
+from . import __version__, maturity, audit, barcode, concordance, families, family_effect, inversions, network, nomination, opposite, qc, relatedness
 from .io import (InputError, MarkerSet, detail, expand, log, read_beagle, read_depth, read_fai, read_haplotypes,
                  read_intervals_bed, read_relatedness, read_samples, read_variants, sniff, write_tsv)
 from .mask import apply_mask, build_mask
@@ -141,7 +141,8 @@ class Run:
             log(f"  -> done in {self.timing[step]:.1f} s" + (f" [{st[2]}]" if st[2] else "") + (f": {res}" if res else ""))
         d = os.path.join(self.out, FOLDER[step]); os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "summary.json"), "w", encoding="utf-8", newline="\n") as fh:
-            json.dump({"summary": summary, "files": self.files.get(step, {}), "status": self.ran.get(step)}, fh, indent=1, default=_json, sort_keys=True)
+            json.dump({"summary": summary, "files": self.files.get(step, {}), "status": self.ran.get(step),
+                       "maturity": maturity.of_step(step)[0], "maturity_note": maturity.of_step(step)[1]}, fh, indent=1, default=_json, sort_keys=True)
         with open(os.path.join(d, "README.txt"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(f"BroodLink {__version__} - {FOLDER[step]}\n{families.HEADER}\nEvery table starts with '#' header lines (version, config hash, analysis set, marker classes, callable span).\n\n")
             for key, (fname, desc) in self.files.get(step, {}).items():
@@ -901,7 +902,9 @@ class Run:
         self.load_inputs()
         for i, step in enumerate(STEPS):
             if step in compute:
-                log(f"[{i + 1}/{len(STEPS)}] {FOLDER[step]}: {WHAT[step]}")
+                log(f"[{i + 1}/{len(STEPS)}] {FOLDER[step]} {maturity.of_step(step)[0]}: {WHAT[step]}")
+                if maturity.of_step(step)[0] == maturity.NOT_CORRECT:
+                    log(f"WARNING: {maturity.NOT_CORRECT} step {FOLDER[step]}: {maturity.of_step(step)[1]}")
                 getattr(self, "step_" + step)()
             else:
                 try:

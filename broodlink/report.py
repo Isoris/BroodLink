@@ -7,7 +7,7 @@ import os
 
 import pandas as pd
 
-from . import __version__, families
+from . import __version__, families, maturity
 from .io import detail, log, write_tsv
 from .pipeline import FOLDER, STEPS
 
@@ -227,7 +227,7 @@ def capability(run):
     rows = []
     for st in STEPS:
         r = run.ran.get(st)
-        rows.append({"step": STEP_TITLE[st], "ran": r[0] if r else "no", "inputs used": (r[1] if r else "") or "-",
+        rows.append({"step": STEP_TITLE[st], "maturity": maturity.of_step(st)[0], "ran": r[0] if r else "no", "inputs used": (r[1] if r else "") or "-",
                      "confidence": r[2] if r else "skipped", "why": r[3] if r else "step not run"})
     return pd.DataFrame(rows)
 
@@ -255,6 +255,8 @@ def run_report(run, fig_manifest):
         L.append(f"- {FOLDER.get(k, k)}: {v:.1f} s")
     if fig_manifest is not None and len(fig_manifest):
         L += ["", "## Figures", "", _md(fig_manifest[["file", "title", "status"]])]
+    L += ["", "## Maturity", "", f"{maturity.TESTED} = unit tests and a known-answer or control pass; {maturity.EXPERIMENTAL} = runs, not validated against an independent answer; "
+          f"{maturity.NOT_CORRECT} = known or suspected wrong method. Every label: `maturity.tsv`; export files: `exports/EXPORT_MANIFEST.tsv`.", ""] + [f"- **{w}**" for w in maturity.warnings()]
     L += ["", "## Capability table", "", "Confidence: *benchmarked* = the step ran as in the analysis the code was extracted from, on inputs of the kind it was benchmarked on; "
           "*provisional* = it ran in a mode that was not benchmarked (single input, too few markers, intervals from the scan, links not audited); "
           "*reimplemented from Methods* = no original code existed; *skipped* = not run.", "", _md(capability(run)), ""]
@@ -419,6 +421,7 @@ def write_all(run, figures=True):
     detail("tracks/ (GFF3 + BED)")
     from .exports import write_exports
     write_exports(run)
+    write_tsv(maturity.table(), os.path.join(out, "maturity.tsv"), run.header("Maturity label of every step, part of a step and export file: [TESTED] = unit tests and a known-answer or control pass; [EXPERIMENTAL] = runs, not validated against an independent answer; [METHOD NOT YET CORRECT] = known or suspected wrong method. A label describes the method and its tests, not this run."))
     man = None
     if figures:
         from .figures import make_figures

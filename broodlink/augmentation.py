@@ -61,9 +61,15 @@ def settings(cfg):
     return c
 
 
-def interval_numbers(names):
-    """Number of each interval in genome order (chromosome by its number, then start): {name: 1..n}."""
+def interval_numbers(names, coords=None):
+    """Number of each interval in genome order (chromosome by its number, then start): {name: 1..n}.
+    coords: {name: (chrom, start, end)} for intervals whose name does not hold the coordinates
+    (Run.interval_coords); a name without coordinates comes last, in natural order."""
     def key(x):
+        if coords and str(x) in coords:
+            ch, st, _e = coords[str(x)]
+            d = re.findall(r"\d+", str(ch))
+            return (0 if d else 1, int(d[-1]) if d else 0, str(ch), int(st), [])
         m = re.match(r"(?:scan_)?(.+):(\d+)-(\d+)$", str(x))
         if not m:                                             # a name without coordinates (for example A15): natural order of the names
             return (2, 0, "", 0, [(0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.split(r"(\d+)", str(x)) if t != ""])
@@ -150,7 +156,7 @@ def super_vote(src):
     return SUP, V
 
 
-def augment(B, T, sv_sets, members, junctions, cfg, seed):
+def augment(B, T, sv_sets, members, junctions, cfg, seed, coords=None):
     """B: barcode table (step 7). T: tag variants (step 6). sv_sets: marker sets of class DEL / DUP.
     Returns (evidence table, sweep table, super-barcode table, summary)."""
     c = settings(cfg)
@@ -159,7 +165,7 @@ def augment(B, T, sv_sets, members, junctions, cfg, seed):
     if B is None or not len(B) or T is None or not len(T) or not sv_sets:
         summ["why"] = "no barcode, no tag variant or no deletion / duplication input"
         return EV, SW, SB, summ
-    numbers = interval_numbers(B.interval.astype(str))
+    numbers = interval_numbers(B.interval.astype(str), coords)
     names = sorted(numbers, key=numbers.get); n = len(names)
     L = B[B.kind.astype(str) == "link"]
     links = []
@@ -284,7 +290,7 @@ def add_to_run(run, B, members, junctions):
     sv = [m for m in run.sets if m.klass in ("DEL", "DUP")]
     try:
         T = run.t.get("haplotypes", {}).get("tags")
-        EV, SW, SB, s = augment(B, T, sv, members, junctions, run.cfg, run.seed)
+        EV, SW, SB, s = augment(B, T, sv, members, junctions, run.cfg, run.seed, run.interval_coords())
         out["augmentation"] = s
         if s.get("ran"):
             run.put("barcode", "evidence_by_setting", EV, "tag_evidence_by_setting.tsv", "Evidence on the shared parent from arrangement-tag deletions / duplications, per evidence set (DEL, DUP, DEL+DUP), minimum number of tag variants k, minimum tag strength delta, link and interval: obligate tag variants of each class (both families hold a homozygous carrier), evidence class, relation to the barcode state (supported / contradicted / partial / fills unresolved) and the augmented state. default_setting marks the setting shown in the figure.")

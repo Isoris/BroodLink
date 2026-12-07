@@ -77,7 +77,8 @@ What runs with which inputs:
 | `broodlink run` | every step, then tables, figures, tracks, reports, exports |
 | `broodlink qc`, `relatedness`, `families`, `nominate`, `audit`, `network`, `haplotypes`, `barcode`, `family-effect`, `concordance`, `pcr-markers` | one step again; earlier steps are read from `--out`, later steps are not re-run |
 | `broodlink report` | tables, figures, tracks, reports and exports again from the tables in `--out` |
-| `broodlink export` | the folder `exports/` again, nothing else |
+| `broodlink export` | the folder `exports/` again, nothing else (pedigree files and sex columns [METHOD NOT YET CORRECT]) |
+| `broodlink maturity` | the maturity label of every step, part and export file, as a table |
 | `broodlink sweep`, `broodlink benchmark` | parameter sweeps and a small benchmark on the simulated data |
 
 Give the same input options to a later command as to the run. Useful options: `--seed`,
@@ -114,23 +115,44 @@ it is a candidate.
 The folder `exports/` is written by every run (section 5 of
 [docs/INTERFACE.md](docs/INTERFACE.md) lists every column).
 
+> **[METHOD NOT YET CORRECT]: pedigree inference and sex attribution.** The files `exports/broodlink.fam`,
+> `pedigree_parents.tsv` and `pedigree_links.tsv`, the columns `parent_slot_1` and `parent_slot_2` of
+> `covariates.tsv` and `components.tsv`, and the sex columns (`broodlink.fam` column 5, `covariates.tsv`
+> column `sex`) come from a method that is known or suspected to be wrong (author, 8 December 2026).
+> Parent assignment: the parent IDs are placeholders built from the families and the supported links, not a
+> reconstructed pedigree. Founders: a fish in no family is written without parents and is read as a founder
+> by Pdocs/REVIEW_2026-12-08.md, which it is not. Junction handling: links at a family on two or more supported links are left
+> out, or merged by an untested assumption. Sex attribution: the sex of a fish is copied from `--samples`
+> and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
+> slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
+> correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+
+Every file has a maturity label in `exports/EXPORT_MANIFEST.tsv` (column `maturity`) and in a comment line
+of the file; `broodlink maturity` prints the label of every step and file:
+
+- **[TESTED]**: unit tests and a known-answer or positive / negative control pass.
+- **[EXPERIMENTAL]**: runs, but is not validated against an independent answer.
+- **[METHOD NOT YET CORRECT]**: known or suspected wrong method.
+
+The run prints a warning for the files labelled [METHOD NOT YET CORRECT].
+
 Family structure and covariates:
 
 ```bash
-# PLINK 2 reads the karyotypes as genotypes
-plink2 --vcf my_run/exports/inversion_karyotypes.vcf --allow-extra-chr --make-pgen --out karyotypes
+# PLINK 2 reads the karyotypes as genotypes, with the family IDs and sex of the .fam file
+plink2 --vcf my_run/exports/inversion_karyotypes.vcf --allow-extra-chr --psam my_run/exports/broodlink.fam --make-bed --out karyotypes
 
 # GCTA reads the GRM of a marker class (files grm_DEL.grm.gz and grm_DEL.grm.id)
 gcta64 --grm-gz my_run/exports/grm_DEL --reml --pheno pheno.txt --out trait
 ```
 
-These two commands show where the files go; they are not part of the test suite (no PLINK or
-GCTA binary is used by the tests, which check the files by reading them back). Family, parent
+The PLINK 2 command was run on the simulated cohort during the review (80 samples loaded); the GCTA
+command was not run. Neither is part of the test suite, which checks the files by reading them back. Family, parent
 and sex columns for PLINK are in `broodlink.fam` (the six columns of a PLINK `.fam` file, one
 row per fish).
 
 - `covariates.tsv`: one row per fish (family, pedigree component, population, sex, batch,
-  depth, call rates). Use `family` or `cc` as a random or fixed effect; `in_unrelated_subset`
+  depth, call rates). Columns `sex`, `parent_slot_1`, `parent_slot_2`: [METHOD NOT YET CORRECT]. Use `family` or `cc` as a random or fixed effect; `in_unrelated_subset`
   marks a set without first-degree pairs.
 - `kinship_theta_matrix.tsv`: the kinship of the relatedness step, in the order of
   `covariates.tsv`. Multiply by 2 for a relationship matrix on the GRM scale.
@@ -141,8 +163,15 @@ row per fish).
   karyotype and tag variant per family, pedigree component and population. "Fixed" refers to
   the sampled fish of a group.
 
-Pedigree in `broodlink.fam`: the parents are unsampled, inferred individuals and the two
-parent columns are slots, not sexes. Supported links at a junction family are left out by
+Pedigree in `broodlink.fam` ([METHOD NOT YET CORRECT]): the file starts with one comment line (`#`) that carries
+the caution; remove it with `grep -v '^#'` for a program that does not skip comment lines. Both parent
+columns are `0` for every fish by default, so that PLINK treats every fish as a founder; the placeholder
+parents are in `pedigree_parents.tsv` and in the `parent_slot` columns of `covariates.tsv`. With
+`exports: {fam_parents: ids}` the placeholder IDs are written into the `.fam` file: PLINK then counts only
+the fish in no family as founders, and frequency or Hardy-Weinberg commands need `--nonfounders`. A parent
+shared by two families is not visible to PLINK in either case, because PLINK looks for a parent inside the
+family ID (it would need one FID per pedigree component, which BroodLink does not write). The
+parents are placeholders for unsampled individuals and the two parent columns are slots, not sexes. Supported links at a junction family are left out by
 default (`pedigree_links.tsv` says why); set `exports: {junction_model: same}` to write one
 parent shared by the junction family and all its partners.
 
@@ -163,7 +192,7 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # 65 tests, about eleven minutes
+pip install pytest && pytest                 # 67 tests, about eleven minutes
 pytest tests/test_units.py                   # under a minute
 pytest tests/test_exports.py                 # exports and named intervals, about two minutes
 ```

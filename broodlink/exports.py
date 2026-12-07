@@ -22,6 +22,13 @@ The tables of a run are rewritten in formats that other programs read directly:
 Identifiers are the ones of the run: fish IDs as in the inputs (the sample names), family IDs
 of step 02, interval names of step 06, variant IDs of the SV input. Nothing is renamed.
 
+Maturity (module maturity.py; column `maturity` of EXPORT_MANIFEST.tsv; a comment line in the
+files): the pedigree files (broodlink.fam, pedigree_parents.tsv, pedigree_links.tsv, the
+parent columns of covariates.tsv and components.tsv) and the sex columns are
+[METHOD NOT YET CORRECT]. The parent IDs are placeholders derived from the families and the
+supported links, not a reconstructed pedigree; the sex of a fish is copied from --samples and
+the sex of a parent is not inferred.
+
 A missing value is never written as 0. Every missing genotype carries a state (LOW_SIGNAL:
 the call was ambiguous; NOT_TESTABLE: no genotype exists for this fish) and a reason.
 Karyotype values are copies of the class-2 arrangement (0, 1, 2), a dosage of the arrangement,
@@ -37,11 +44,11 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from . import __version__, families
-from .io import detail, write_tsv
+from . import __version__, families, maturity
+from .io import detail, log, write_tsv
 
 FOLDER = "exports"
-DEFAULTS = {"junction_model": "unresolved", "cc_min_family_size": None, "min_called_per_group": 3,
+DEFAULTS = {"fam_parents": "none", "junction_model": "unresolved", "cc_min_family_size": None, "min_called_per_group": 3,
             "class_0_label": "class_0", "class_2_label": "class_2", "population_columns": ["population", "pop", "group"]}
 LONG_COLS = ["fish_id", "feature_id", "feature_level", "value", "value_type", "quality", "state", "reason", "estimator"]
 ANN_COLS = ["feature_id", "feature_level", "chrom", "start", "end", "length_bp", "inversion", "svtype", "source", "tier",
@@ -107,7 +114,7 @@ def pedigree(membership, links, junction_model="unresolved"):
             pending.append((a, b))
         else:
             groups.append((f"SP_{a}x{b}", "shared parent of one supported link", [a, b], ""))
-            lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "in_fam_file": True, "parent_id": f"SP_{a}x{b}", "reason": ""})
+            lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "as_shared_parent": True, "parent_id": f"SP_{a}x{b}", "reason": ""})
     if pending and junction_model == "same":
         H = nx.Graph(); H.add_edges_from(pending)
         for comp in nx.connected_components(H):
@@ -137,18 +144,18 @@ def pedigree(membership, links, junction_model="unresolved"):
                     n_par[f] = n_par.get(f, 0) + 1
             if max(n_par.values()) > 2:
                 for a, b in ce:
-                    lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "in_fam_file": False, "parent_id": "",
+                    lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "as_shared_parent": False, "parent_id": "",
                                   "reason": "junction_model 'same' would give a family more than two parents; left out"})
                 continue
             for pid, fs, es in cand:
                 groups.append((pid, "parent assumed shared by a junction family and its partners (candidate, not tested)", fs, "same parent assumed on every supported link of the junction family"))
                 for a, b in es:
-                    lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "in_fam_file": True, "parent_id": pid,
+                    lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "as_shared_parent": True, "parent_id": pid,
                                   "reason": "same parent assumed on every supported link of the junction family (candidate, not tested)"})
     else:
         for a, b in pending:
             j = [f for f in (a, b) if f in junction]
-            lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "in_fam_file": False, "parent_id": "",
+            lrows.append({"link": f"{a}x{b}", "family_a": a, "family_b": b, "as_shared_parent": False, "parent_id": "",
                           "reason": f"junction ({', '.join(j)} on two or more supported links): one shared parent or two is not resolved (exports.junction_model: same writes one)"})
     # two parental slots per family: shared parents first, then private placeholders.
     # A shared parent must sit in the same slot in all its families (one individual, one sex).
@@ -175,7 +182,7 @@ def pedigree(membership, links, junction_model="unresolved"):
         groups = [g for g in groups if g[0] not in dropped]
         for r in lrows:
             if r["parent_id"] in dropped:
-                r.update({"in_fam_file": False, "parent_id": "", "reason": "the shared parents of this component cannot be placed in two slots per family; left out"})
+                r.update({"as_shared_parent": False, "parent_id": "", "reason": "the shared parents of this component cannot be placed in two slots per family; left out"})
     parents, prow = {}, []
     for f in fams:
         p = [None, None]
@@ -194,7 +201,7 @@ def pedigree(membership, links, junction_model="unresolved"):
     P = pd.DataFrame(prow, columns=["parent_id", "kind", "slot", "families", "n_families", "n_offspring_fish", "sampled", "sex", "note"])
     if len(P):
         P = P.iloc[sorted(range(len(P)), key=lambda i: _nat(P.parent_id.iloc[i]))].reset_index(drop=True)
-    Lk = pd.DataFrame(lrows, columns=["link", "family_a", "family_b", "in_fam_file", "parent_id", "reason"])
+    Lk = pd.DataFrame(lrows, columns=["link", "family_a", "family_b", "as_shared_parent", "parent_id", "reason"])
     return parents, P, Lk
 
 
@@ -203,13 +210,20 @@ def sex_code(v):
     return 1 if v in ("m", "male", "1") else 2 if v in ("f", "female", "2") else 0
 
 
-def fam_table(membership, parents, sex=None):
-    """PLINK .fam rows: FID (unit of step 02), IID (fish ID), father slot, mother slot, sex
-    (1 male, 2 female, 0 unknown), phenotype (-9 = missing). Unassigned fish: parents 0."""
+def fam_table(membership, parents, sex=None, write_parents=False):
+    """PLINK .fam rows: FID (unit of step 02), IID (fish ID), father column, mother column, sex
+    (1 male, 2 female, 0 unknown), phenotype (-9 = missing).
+
+    write_parents = False (default): both parent columns are 0 for every fish. No parent is
+    sampled, and PLINK treats a fish whose parents are named but absent from the file as a
+    non-founder: frequency and Hardy-Weinberg commands would then use only the fish in no
+    family. The parent IDs stay in pedigree_parents.tsv and in the parent_slot columns.
+    write_parents = True (exports.fam_parents: ids): the two parent IDs of the family are
+    written; PLINK commands then need --nonfounders."""
     rows = []
     for r in membership.itertuples():
         f = str(r.family)
-        p = parents.get(f, ("0", "0")) if f != "unassigned" else ("0", "0")
+        p = parents.get(f, ("0", "0")) if (write_parents and f != "unassigned") else ("0", "0")
         rows.append((str(r.unit), str(r.individual), p[0], p[1], sex_code((sex or {}).get(str(r.individual), "")), -9))
     return pd.DataFrame(rows, columns=["FID", "IID", "PAT", "MAT", "SEX", "PHENO"])
 
@@ -230,7 +244,8 @@ def kinship_matrix(R, ids):
 
 def write_gcta(K, ids, fid, n_markers, prefix):
     """GCTA text GRM (<prefix>.grm.gz: i, j, markers, value for the lower triangle with the
-    diagonal; <prefix>.grm.id: FID, IID). Individuals absent from the marker class are left out."""
+    diagonal; <prefix>.grm.id: FID, IID). Individuals absent from the marker class are left out.
+    n_markers = None (count not known) is written as NA, never as 0."""
     ok = ~np.isnan(np.diag(K))
     keep = np.flatnonzero(ok); K = K[np.ix_(keep, keep)]
     with open(prefix + ".grm.id", "w", encoding="utf-8", newline="\n") as fh:
@@ -240,7 +255,7 @@ def write_gcta(K, ids, fid, n_markers, prefix):
         for a in range(len(keep)):
             for b in range(a + 1):
                 v = K[a, b]
-                fh.write(f"{a + 1}\t{b + 1}\t{int(n_markers)}\t{'nan' if np.isnan(v) else format(v, '.6g')}\n")
+                fh.write(f"{a + 1}\t{b + 1}\t{'NA' if n_markers is None else int(n_markers)}\t{'nan' if np.isnan(v) else format(v, '.6g')}\n")
     return int(len(keep))
 
 
@@ -316,8 +331,13 @@ def tag_features(tags, sv_sets, fish, c):
     return pd.DataFrame(rows, columns=LONG_COLS), pd.DataFrame(ann, columns=ANN_COLS), ids, G
 
 
-def _vcf_header(fish, what, extra=()):
+def _vcf_header(fish, what, extra=(), name="", contigs=(), genome=None):
+    """contigs: sequence names of the records, in file order; genome: {name: length} when --genome was given."""
+    mat = maturity.of_export(name)
+    ctg = [f"##contig=<ID={x},length={int(genome[x])}>" if genome and x in genome else f"##contig=<ID={x}>" for x in dict.fromkeys(map(str, contigs))]
+    extra = list(extra) + ctg
     h = ["##fileformat=VCFv4.2", f"##source=BroodLink {__version__}", f"##broodlink_note={families.HEADER}", f"##broodlink_content={what}",
+         f"##broodlink_maturity={mat[0]} {mat[1]}",
          '##INFO=<ID=END,Number=1,Type=Integer,Description="End position (1-based, inclusive)">',
          '##INFO=<ID=NS,Number=1,Type=Integer,Description="Number of fish with a genotype">',
          '##INFO=<ID=AF,Number=A,Type=Float,Description="Frequency of the ALT allele among the fish with a genotype">',
@@ -333,8 +353,8 @@ def _safe(v):
     return re.sub(r"[;=\s,]+", "_", str(v))
 
 
-def write_karyotype_vcf(path, W, ann, long, c):
-    """One record per interval with coordinates: POS = start + 1, END = end, REF = N,
+def write_karyotype_vcf(path, W, ann, long, c, genome=None):
+    """One record per interval with coordinates: POS = start (the padding base before the interval), END = end, REF = N,
     ALT = <CLASS2> (the class-2 arrangement; a label, no orientation or ancestral state),
     FORMAT GT:PP (PP = posterior of the assigned class, '.' when not estimated)."""
     fish = W.individual.astype(str).tolist()
@@ -342,30 +362,32 @@ def write_karyotype_vcf(path, W, ann, long, c):
     A = A.iloc[sorted(range(len(A)), key=lambda i: (_nat(A.chrom.iloc[i]), int(A.start.iloc[i])))] if len(A) else A
     q = {(a, b): v for a, b, v in zip(long.feature_id, long.fish_id, long.quality)} if len(long) else {}
     extra = [f'##ALT=<ID=CLASS2,Description="Arrangement {c["class_2_label"]} of the karyotype calls; REF stands for arrangement {c["class_0_label"]}. Labels of the two homokaryotype classes: no orientation and no ancestral state is implied">',
-             '##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type of feature: STRUCTURAL_HAPLOTYPE (an interval genotyped as a whole)">',
+             '##INFO=<ID=FEATURE,Number=1,Type=String,Description="Type of feature: STRUCTURAL_HAPLOTYPE (an interval genotyped as a whole). Not a structural-variant record: SVTYPE is not used">',
+             '##broodlink_coordinates=POS is the base before the interval (the padding base of a symbolic allele; POS = BED start, or 1 when the interval starts at the first base). REF is N because no reference sequence is read. END is the last base of the interval',
              '##INFO=<ID=TIER,Number=1,Type=String,Description="Confidence tier of the interval in the run">',
              '##INFO=<ID=SOURCE,Number=1,Type=String,Description="Where the genotypes of the interval come from">',
              '##FORMAT=<ID=PP,Number=1,Type=Float,Description="Posterior of the assigned karyotype class (local-PCA calls only)">']
     n = 0
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(_vcf_header(fish, "karyotypes of the structural-haplotype intervals (GT = copies of the class-2 arrangement)", extra))
+        fh.write(_vcf_header(fish, "karyotypes of the structural-haplotype intervals (GT = copies of the class-2 arrangement)", extra, "inversion_karyotypes.vcf", A.chrom.tolist(), genome))
         for r in A.itertuples():
             g = W[r.feature_id].to_numpy(int)
             called = g >= 0
             af = g[called].sum() / (2.0 * called.sum()) if called.any() else np.nan
-            info = f"END={int(r.end)};SVTYPE=STRUCTURAL_HAPLOTYPE;NS={int(called.sum())}" + ("" if np.isnan(af) else f";AF={af:.4g}") + \
+            info = f"END={int(r.end)};FEATURE=STRUCTURAL_HAPLOTYPE;NS={int(called.sum())}" + ("" if np.isnan(af) else f";AF={af:.4g}") + \
                    (f";TIER={_safe(r.tier)}" if str(r.tier) not in ("", "nan") else "") + (f";SOURCE={_safe(r.source)}" if str(r.source) else "")
             cells = []
             for s, v in zip(fish, g):
                 p = q.get((r.feature_id, s), np.nan)
                 cells.append(_GT[v if v >= 0 else 3] + ":" + ("." if p is None or (isinstance(p, float) and np.isnan(p)) else format(float(p), ".3g")))
-            fh.write(f"{r.chrom}\t{int(r.start) + 1}\t{r.feature_id}\tN\t<CLASS2>\t.\tPASS\t{info}\tGT:PP\t" + "\t".join(cells) + "\n")
+            fh.write(f"{r.chrom}\t{max(int(r.start), 1)}\t{r.feature_id}\tN\t<CLASS2>\t.\tPASS\t{info}\tGT:PP\t" + "\t".join(cells) + "\n")
             n += 1
     return n
 
 
-def write_tag_vcf(path, fish, ann, ids, G):
-    """The arrangement-tag variants with the genotypes of the SV input: POS = start + 1, END."""
+def write_tag_vcf(path, fish, ann, ids, G, genome=None):
+    """The arrangement-tag variants with the genotypes of the SV input: POS and END as in the
+    record of the SV input (callers such as DELLY and Manta already give the padding base)."""
     A = ann.set_index("feature_id")
     order = sorted(range(len(ids)), key=lambda i: (_nat(A.chrom[ids[i]]), int(A.start[ids[i]])))
     extra = ['##ALT=<ID=DEL,Description="Deletion">', '##ALT=<ID=DUP,Description="Duplication">',
@@ -374,7 +396,7 @@ def write_tag_vcf(path, fish, ann, ids, G):
              '##INFO=<ID=TAGGED,Number=1,Type=String,Description="Arrangement class with the higher carrier frequency">',
              '##INFO=<ID=TAGSTRENGTH,Number=1,Type=Float,Description="Absolute difference of the carrier frequency between the two homokaryotype classes">']
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(_vcf_header(fish, "arrangement-tag variants (deletions / duplications inside the intervals), GT of the SV input", extra))
+        fh.write(_vcf_header(fish, "arrangement-tag variants (deletions / duplications inside the intervals), GT of the SV input", extra + ['##broodlink_coordinates=POS and END as in the record of the SV input. REF is N because no reference sequence is read'], "arrangement_tag_variants.vcf", [A.chrom[ids[i]] for i in order], genome))
         for i in order:
             r = A.loc[ids[i]]; g = G[i].astype(int); called = g >= 0
             af = g[called].sum() / (2.0 * called.sum()) if called.any() else np.nan
@@ -404,6 +426,7 @@ def group_frequencies(G, feature_ids, level_of, groups, min_called):
             nc = n0 + n1 + n2
             fr = np.where(nc > 0, (n1 + 2 * n2) / (2.0 * np.maximum(nc, 1)), np.nan)
             st = np.where(nc < min_called, "NOT_TESTABLE", np.where(n0 == nc, "fixed_0", np.where(n2 == nc, "fixed_2", "segregating")))
+            fr = np.where(nc < min_called, np.nan, fr)            # no frequency from fewer fish than the group needs
             S[gi] = st; NC[gi] = nc
             parts.append(pd.DataFrame({"feature_id": fid, "feature_level": lev, "group_level": gl, "group": g, "n_fish": int((lab == g).sum()),
                                        "n_called": nc, "n_0": n0, "n_1": n1, "n_2": n2, "frequency": fr, "state": st}))
@@ -473,9 +496,14 @@ def write_exports(run):
     d = os.path.join(run.out, FOLDER); os.makedirs(d, exist_ok=True)
     made = []
 
-    def put(df, name, desc, header=True):
-        write_tsv(df, os.path.join(d, name), run.header(desc) if header else ())
-        made.append({"file": name, "rows": len(df), "description": desc})
+    def add(name, rows, desc):
+        lab, note = maturity.of_export(name)
+        made.append({"file": name, "maturity": lab, "maturity_note": note, "rows": rows, "description": desc})
+
+    def put(df, name, desc):
+        lab, note = maturity.of_export(name)
+        write_tsv(df, os.path.join(d, name), run.header(desc) + [f"maturity: {lab} {note}"])
+        add(name, len(df), desc)
 
     M = run.t["families"]["membership"]
     F = run.t["families"]["families"]
@@ -486,11 +514,18 @@ def write_exports(run):
     parents, P, Lk = pedigree(M, links, c["junction_model"])
     COV, pop_col = covariates(run, CC, parents, c)
     sex = dict(zip(COV.fish_id, COV.sex))
-    FAM = fam_table(M, parents, sex)
-    FAM.to_csv(os.path.join(d, "broodlink.fam"), sep=" ", header=False, index=False, lineterminator="\n")
-    made.append({"file": "broodlink.fam", "rows": len(FAM), "description": "PLINK .fam, no header: FID (family, or S_<fish ID> for a fish in no family), IID (fish ID), parental slot 1, parental slot 2 (0 = none), sex (1 male, 2 female, 0 unknown), phenotype (-9 = missing). The parents are unsampled, inferred individuals (pedigree_parents.tsv); the two columns are slots, not sexes."})
-    put(P, "pedigree_parents.tsv", "Every parent ID of broodlink.fam: kind, parental slot (column of the .fam file), families, offspring fish. All parents are unsampled and inferred from the families and the supported links; their sex is unknown.")
-    put(Lk, "pedigree_links.tsv", f"Every supported link between two families and whether it is written into broodlink.fam as one shared parent (exports.junction_model: {c['junction_model']}).")
+    with_par = str(c["fam_parents"]) == "ids"
+    FAM = fam_table(M, parents, sex, with_par)
+    with open(os.path.join(d, "broodlink.fam"), "w", encoding="utf-8", newline="\n") as fh:
+        # one comment line: the caution travels with the file. Programs that do not skip '#' lines need it removed (grep -v '^#').
+        fh.write(f"# {maturity.NOT_CORRECT} BroodLink {__version__}: parent columns (3, 4: " + ("placeholder parent IDs, exports.fam_parents: ids" if with_par else "0 for every fish, exports.fam_parents: none") +
+                 f") and sex (column 5). {maturity.of_export('broodlink.fam')[1]}\n")
+        FAM.to_csv(fh, sep=" ", header=False, index=False, lineterminator="\n")
+    add("broodlink.fam", len(FAM), "PLINK .fam with one comment line (starting with #) before the rows; no column header: FID (family, or S_<fish ID> for a fish in no family), IID (fish ID), two parent columns, sex (1 male, 2 female, 0 unknown), phenotype (-9 = missing). " +
+        ("Parent columns: the placeholder parent IDs of pedigree_parents.tsv (exports.fam_parents: ids). The parents are not rows of the file, so PLINK counts only the fish in no family as founders: add --nonfounders to frequency and Hardy-Weinberg commands. The two columns are slots, not sexes." if with_par else
+         "Parent columns: 0 for every fish (exports.fam_parents: none), so that every fish is a founder for PLINK; the placeholder parent IDs are in pedigree_parents.tsv and in the parent_slot columns of covariates.tsv (exports.fam_parents: ids writes them here). A parent shared by two families cannot be seen by PLINK in any case, because PLINK looks for a parent inside the family ID (FID)."))
+    put(P, "pedigree_parents.tsv", "Every placeholder parent ID (the parent_slot columns of covariates.tsv and components.tsv; the parent columns of broodlink.fam with exports.fam_parents: ids): kind, parental slot, families, offspring fish. All parents are unsampled and inferred from the families and the supported links; their sex is unknown.")
+    put(Lk, "pedigree_links.tsv", f"Every supported link between two families and whether it is written as one shared parent in pedigree_parents.tsv and the parent_slot columns (as_shared_parent; exports.junction_model: {c['junction_model']}).")
     nodes = run.t.get("network", {}).get("nodes")
     nmap = dict(zip(nodes.family.astype(str), nodes.component.astype(int))) if nodes is not None and len(nodes) else {}
     ccm = CC.set_index("family") if len(CC) else None
@@ -517,8 +552,12 @@ def write_exports(run):
         for k, Kc in grm.items():
             if Kc.shape[0] != len(oid):
                 continue
-            n = write_gcta(np.asarray(Kc, float), oid, fidm, nm.get(k, 0) if pd.notna(nm.get(k, 0)) else 0, os.path.join(d, f"grm_{_safe(k)}"))
-            made.append({"file": f"grm_{_safe(k)}.grm.gz", "rows": n * (n + 1) // 2, "description": f"GRM of marker class {k} (VanRaden; step 09) in the text format of GCTA: row index, column index, number of markers of the class, value; lower triangle with the diagonal; indices follow grm_{_safe(k)}.grm.id (FID, IID)."})
+            cnt = nm.get(k)
+            cnt = None if cnt is None or pd.isna(cnt) else int(cnt)
+            if cnt is None:
+                run.note(f"exports: the number of markers of the GRM of class {k} is not in the table of step 09: the marker column of grm_{_safe(k)}.grm.gz is NA (not 0)")
+            n = write_gcta(np.asarray(Kc, float), oid, fidm, cnt, os.path.join(d, f"grm_{_safe(k)}"))
+            add(f"grm_{_safe(k)}.grm.gz", n * (n + 1) // 2, f"GRM of marker class {k} (VanRaden; step 09) in the text format of GCTA: row index, column index, number of markers of the class" + ("" if cnt is not None else " (NA: the count is not in the table of step 09)") + f", value; lower triangle with the diagonal; indices follow grm_{_safe(k)}.grm.id (FID, IID).")
     # ---- features: karyotypes and arrangement-tag variants
     W = run.t.get("haplotypes", {}).get("genotypes")
     feat_long, feat_ann, ids_all, G_all = [], [], [], []
@@ -531,15 +570,15 @@ def write_exports(run):
         feat_long.append(KL); feat_ann.append(KA)
         names = [x for x in W.columns if x != "individual"]
         ids_all += names; G_all.append(W[names].to_numpy(int).T.astype(np.int8))
-        n = write_karyotype_vcf(os.path.join(d, "inversion_karyotypes.vcf"), W, KA, KL, c)
-        made.append({"file": "inversion_karyotypes.vcf", "rows": n, "description": f"VCF 4.2, one record per structural-haplotype interval with coordinates ({len(names) - n} without coordinates left out): POS = interval start + 1, END, ALT <CLASS2>, GT = copies of the class-2 arrangement ({c['class_2_label']}), PP = posterior of the assigned class. The class labels imply no orientation and no ancestral state."})
+        n = write_karyotype_vcf(os.path.join(d, "inversion_karyotypes.vcf"), W, KA, KL, c, getattr(run, "genome", None))
+        add("inversion_karyotypes.vcf", n, f"VCF 4.2, one record per structural-haplotype interval with coordinates ({len(names) - n} without coordinates left out): POS = the base before the interval (BED start), END, REF N, ALT <CLASS2>, INFO FEATURE=STRUCTURAL_HAPLOTYPE, ##contig lines (with lengths when --genome is given), GT = copies of the class-2 arrangement ({c['class_2_label']}), PP = posterior of the assigned class. The class labels imply no orientation and no ancestral state.")
     tags = run.t.get("haplotypes", {}).get("tags")
     sv = [m for m in getattr(run, "sets", []) if m.klass in ("DEL", "DUP")]
     TL, TA, tids, TG = tag_features(tags, sv, fish, c)
     if len(tids):
         feat_long.append(TL); feat_ann.append(TA); ids_all += tids; G_all.append(TG)
-        n = write_tag_vcf(os.path.join(d, "arrangement_tag_variants.vcf"), fish, TA, tids, TG)
-        made.append({"file": "arrangement_tag_variants.vcf", "rows": n, "description": "VCF 4.2 of the arrangement-tag deletions / duplications with the genotypes of the SV input; INFO INTERVAL, TAGGED (arrangement class with the higher carrier frequency), TAGSTRENGTH."})
+        n = write_tag_vcf(os.path.join(d, "arrangement_tag_variants.vcf"), fish, TA, tids, TG, getattr(run, "genome", None))
+        add("arrangement_tag_variants.vcf", n, "VCF 4.2 of the arrangement-tag deletions / duplications with the genotypes of the SV input; INFO INTERVAL, TAGGED (arrangement class with the higher carrier frequency), TAGSTRENGTH.")
     elif tags is not None and len(tags) and not sv:
         run.note("exports: the arrangement-tag variants have no genotypes in this call (no SV input was read): arrangement_tag_variants.vcf was not written")
     if feat_long:
@@ -554,10 +593,13 @@ def write_exports(run):
         groups["cc"] = np.array([x if x != "none" else "" for x in COV.cc], object)
         groups["family"] = fam
         FR, st = group_frequencies(G, ids_all, level_of, groups, int(c["min_called_per_group"]))
-        put(FR, "frequencies_by_group.tsv", f"Per feature and group (cohort, population when supplied, pedigree component cc, family): fish in the group, fish with a genotype, genotype counts, frequency of the counted allele (class-2 arrangement or ALT) and state: fixed_0, fixed_2, segregating, or NOT_TESTABLE when fewer than {c['min_called_per_group']} fish of the group have a genotype. 'Fixed' describes the sampled fish of the group only.")
+        put(FR, "frequencies_by_group.tsv", f"Per feature and group (cohort, population when supplied, pedigree component cc, family): fish in the group, fish with a genotype, genotype counts, frequency of the counted allele (class-2 arrangement or ALT) and state: fixed_0, fixed_2, segregating, or NOT_TESTABLE when fewer than {c['min_called_per_group']} fish of the group have a genotype (the frequency is then empty). 'Fixed' describes the sampled fish of the group only.")
         FX = fixed_differences(st, ids_all, level_of)
         put(FX, "fixed_differences.tsv", "Features fixed for class 0 (or REF) in one group and for class 2 (or ALT) in another group of the same level, both groups testable. Groups are families, pedigree components or populations of sampled fish; a difference may reflect the parents represented in them.")
-    put(pd.DataFrame(made), "EXPORT_MANIFEST.tsv", "Files of this folder.")
+    add("EXPORT_MANIFEST.tsv", len(made) + 1, "Files of this folder with their maturity label: [TESTED] = unit tests and a known-answer or control pass; [EXPERIMENTAL] = runs, not validated against an independent answer; [METHOD NOT YET CORRECT] = known or suspected wrong method.")
+    write_tsv(pd.DataFrame(made, columns=["file", "maturity", "maturity_note", "rows", "description"]), os.path.join(d, "EXPORT_MANIFEST.tsv"), run.header(made[-1]["description"]))
+    for w in maturity.warnings():                              # printed at run time and repeated in the run report
+        run.notes.append("WARNING: " + w); log("WARNING: " + w)
     with open(os.path.join(d, "README.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(f"BroodLink {__version__} - exports for association, QTL and breeding programs\n{families.HEADER}\n\n"
                  "Identifiers are those of the run: fish IDs as in the inputs, family IDs of step 02 (F<number>; S_<fish ID> for a fish in no family),\n"
@@ -565,7 +607,9 @@ def write_exports(run):
                  "Coordinates: feature_annotation.tsv is 0-based, half-open; the VCF files are 1-based with END inclusive.\n"
                  "Missing values are never 0: see the columns state and reason of features_long.tsv.\n"
                  "The parents of broodlink.fam are unsampled, inferred individuals; the father and mother columns are two parental slots, not sexes.\n\n")
+        fh.write("Maturity labels: [TESTED] = unit tests and a known-answer or control pass; [EXPERIMENTAL] = runs, not validated against an independent answer;\n"
+                 "[METHOD NOT YET CORRECT] = known or suspected wrong method.\n" + "".join(f"CAUTION {w}\n" for w in maturity.warnings()) + "\n")
         for m in made:
-            fh.write(f"{m['file']}\n  {m['description']}\n  rows: {m['rows']}\n\n")
+            fh.write(f"{m['file']}\n  {m['maturity']} {m['maturity_note']}\n  {m['description']}\n  rows: {m['rows']}\n\n")
     detail(f"exports/ ({len(made)} files: .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group)")
     return made

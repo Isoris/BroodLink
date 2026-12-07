@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from conftest import DATA, main, read, summary
-from broodlink import exports
+from broodlink import exports, maturity
 
 
 def _links(rows):
@@ -50,16 +50,19 @@ def test_pedigree_unresolved_and_same():
     assert par["F4"][0] == par["F5"][0] == "SP_F4xF5" and par["F4"][1] == "F4_P2" and par["F5"][1] == "F5_P2"
     assert par["F2"] == ("F2_P1", "F2_P2") and par["F1"] == ("F1_P1", "F1_P2") and par["F6"] == ("F6_P1", "F6_P2")
     k = Lk.set_index("link")
-    assert bool(k.in_fam_file["F4xF5"]) and not k.in_fam_file["F1xF2"] and not k.in_fam_file["F2xF3"]
+    assert bool(k.as_shared_parent["F4xF5"]) and not k.as_shared_parent["F1xF2"] and not k.as_shared_parent["F2xF3"]
     assert "F2" in k.reason["F1xF2"] and "not resolved" in k.reason["F1xF2"]
     assert set(P.parent_id) == {x for p in par.values() for x in p}
     assert (P.sex == "unknown").all() and not P.sampled.any()
     par, P, Lk = exports.pedigree(M, L, "same")
     assert par["F1"][0] == par["F2"][0] == par["F3"][0] == "J_F2"
-    assert Lk.in_fam_file.all() and "candidate, not tested" in Lk.set_index("link").reason["F1xF2"]
+    assert Lk.as_shared_parent.all() and "candidate, not tested" in Lk.set_index("link").reason["F1xF2"]
     assert int(P.set_index("parent_id").n_offspring_fish["J_F2"]) == 12
     F = exports.fam_table(M, par, {"F1_0": "M", "F1_1": "female"})
     assert list(F.columns) == ["FID", "IID", "PAT", "MAT", "SEX", "PHENO"] and len(F) == len(M)
+    assert (F.PAT == "0").all() and (F.MAT == "0").all()                    # default: no parent column, every fish a founder for PLINK
+    F2 = exports.fam_table(M, par, {}, write_parents=True).set_index("IID")
+    assert (F2.PAT["F1_0"], F2.MAT["F1_0"]) == par["F1"] and (F2.PAT["LONE"], F2.MAT["LONE"]) == ("0", "0")
     r = F.set_index("IID")
     assert tuple(r.loc["LONE"]) == ("S_LONE", "0", "0", 0, -9)
     assert r.SEX["F1_0"] == 1 and r.SEX["F1_1"] == 2 and r.SEX["F1_2"] == 0
@@ -107,6 +110,8 @@ def test_group_frequencies_and_fixed_differences():
     f = F.set_index(["feature_id", "group_level", "group"])
     assert f.state[("x", "family", "g1")] == "fixed_0" and f.state[("x", "family", "g2")] == "fixed_2"
     assert f.state[("y", "family", "g1")] == "NOT_TESTABLE" and f.n_called[("y", "family", "g1")] == 2
+    assert np.isnan(f.frequency[("y", "family", "g1")])                      # no frequency from fewer fish than the group needs
+    assert (F.frequency.isna() == (F.state == "NOT_TESTABLE")).all()
     assert f.state[("z", "family", "g1")] == "segregating" and f.frequency[("z", "family", "g1")] == 0.5
     assert f.n_fish[("x", "cohort", "cohort")] == 8 and f.n_called[("x", "cohort", "cohort")] == 7
     assert np.isclose(f.frequency[("x", "cohort", "cohort")], 7 / 14)
@@ -126,6 +131,8 @@ def test_kinship_matrix_and_gcta_files(tmp_path):
     assert open(tmp_path / "g.grm.id").read().split() == ["F1", "a", "F1", "b"]
     rows = [l.split("\t") for l in gzip.open(tmp_path / "g.grm.gz", "rt").read().strip().split("\n")]
     assert [r[:3] for r in rows] == [["1", "1", "77"], ["2", "1", "77"], ["2", "2", "77"]] and float(rows[1][3]) == 0.5
+    exports.write_gcta(M, ["a", "b", "c"], {}, None, str(tmp_path / "h"))    # marker count not known: NA, never 0
+    assert {l.split("\t")[2] for l in gzip.open(tmp_path / "h.grm.gz", "rt").read().strip().split("\n")} == {"NA"}
 
 
 # --------------------------------------------------------------------------- one run with named intervals
@@ -170,22 +177,27 @@ def test_exports_of_a_run(named_run, truth):
     assert need <= set(man.file), need - set(man.file)
     M = read(out, "02_families/family_membership.tsv")
     # .fam: one row per fish, six columns, the family of step 02, the fish IDs of the inputs
-    fam = pd.read_csv(os.path.join(d, "broodlink.fam"), sep=" ", header=None, dtype=str)
+    fam = pd.read_csv(os.path.join(d, "broodlink.fam"), sep=" ", header=None, dtype=str, comment="#")
     assert fam.shape == (len(M), 6) and set(fam[1]) == set(M.individual) and dict(zip(fam[1], fam[0])) == dict(zip(M.individual, M.unit))
     lone = fam[fam[0].str.startswith("S_")]
     assert len(lone) and (lone[2] == "0").all() and (lone[3] == "0").all()
     assert set(fam[4]) <= {"0", "1", "2"} and (fam[5] == "-9").all()
+    assert (fam[2] == "0").all() and (fam[3] == "0").all()                  # default exports.fam_parents: none
     sex = dict(zip(pd.read_csv(os.path.join(DATA, "samples.tsv"), sep="\t", dtype=str).id, pd.read_csv(os.path.join(DATA, "samples.tsv"), sep="\t", dtype=str).sex))
     assert all({"M": "1", "F": "2"}.get(sex[i], "0") == s for i, s in zip(fam[1], fam[4]))
-    # full sibs share both parents; every parent ID is described; a shared parent links exactly the families of its link
-    assert fam[~fam[0].str.startswith("S_")].groupby(0).apply(lambda g: g[[2, 3]].drop_duplicates().shape[0]).eq(1).all()
+    # the placeholder pedigree is in the tables: full sibs share both parents, every parent ID is described,
+    # a shared parent links exactly the families of its link
+    C0 = read(out, "exports/covariates.tsv")
+    infam = C0[C0.family != "unassigned"]
+    assert infam.groupby("family").apply(lambda g: g[["parent_slot_1", "parent_slot_2"]].drop_duplicates().shape[0]).eq(1).all()
+    assert (C0[C0.family == "unassigned"][["parent_slot_1", "parent_slot_2"]].astype(str) == "0").all().all()
     P = read(out, "exports/pedigree_parents.tsv")
-    assert set(fam[2]) | set(fam[3]) - {"0"} <= set(P.parent_id) | {"0"}
+    assert set(infam.parent_slot_1) | set(infam.parent_slot_2) <= set(P.parent_id)
     Lk = read(out, "exports/pedigree_links.tsv")
     net = read(out, "05_network/network_links.tsv")
     assert len(Lk) == int((net.status == "supported").sum())
-    for r in Lk[Lk.in_fam_file].itertuples():
-        kids = set(fam[(fam[2] == r.parent_id) | (fam[3] == r.parent_id)][0])
+    for r in Lk[Lk.as_shared_parent].itertuples():
+        kids = set(infam[(infam.parent_slot_1 == r.parent_id) | (infam.parent_slot_2 == r.parent_id)].family)
         assert kids == {r.family_a, r.family_b}
     # covariates: one row per fish, in the order of the kinship matrix; components agree with components.tsv
     C = read(out, "exports/covariates.tsv").rename(columns={"fish_id": "individual"})
@@ -198,12 +210,18 @@ def test_exports_of_a_run(named_run, truth):
     CT = read(out, "exports/components.tsv")
     assert dict(zip(C.family, C.cc)).items() >= {(f, c) for f, c in zip(CT.family, CT.cc)}
     assert (C[C.family == "unassigned"].cc == "none").all()
-    # karyotype VCF: positions are start + 1, genotypes equal the matrix of step 06
+    # karyotype VCF: POS is the base before the interval (the BED start), genotypes equal the matrix of step 06
     from broodlink.io import read_vcf
     ms = read_vcf(os.path.join(d, "inversion_karyotypes.vcf"), "vcf")[0]
     W = read(out, "06_structural_haplotypes/structural_haplotype_genotypes.tsv").set_index("individual")
-    assert list(ms.ids) == ["A1", "A2", "A3", "A4"] and list(ms.pos) == [int(r[1]) + 1 for r in rows] and list(ms.end) == [int(r[2]) for r in rows]
+    assert list(ms.ids) == ["A1", "A2", "A3", "A4"] and list(ms.pos) == [int(r[1]) for r in rows] and list(ms.end) == [int(r[2]) for r in rows]
     assert ms.samples == [str(x) for x in W.index]
+    for vcf in ("inversion_karyotypes.vcf", "arrangement_tag_variants.vcf"):
+        txt = open(os.path.join(d, vcf), encoding="utf-8").read()
+        recs = [l.split("\t") for l in txt.split("\n") if l and not l.startswith("#")]
+        assert {f"##contig=<ID={x[0]}>" for x in recs} <= set(txt.split("\n")), vcf      # no --genome in this run: names without lengths
+        assert "SVTYPE=STRUCTURAL_HAPLOTYPE" not in txt and all(x[3] == "N" for x in recs)
+    assert "FEATURE=STRUCTURAL_HAPLOTYPE" in open(os.path.join(d, "inversion_karyotypes.vcf"), encoding="utf-8").read()
     assert (ms.G == W[["A1", "A2", "A3", "A4"]].to_numpy().T).all()
     # tag-variant VCF: the variants of step 06, with the genotypes of the SV input
     T = read(out, "06_structural_haplotypes/arrangement_tag_variants.tsv")
@@ -246,3 +264,53 @@ def test_export_command_rewrites_the_same_files(named_run):
     main(["export", *args, "--out", out])
     for f in keep:
         assert open(os.path.join(d, f), encoding="utf-8").read() == before[f], f
+
+
+# --------------------------------------------------------------------------- maturity labels
+def test_maturity_table_is_complete_and_machine_readable(capsys):
+    from broodlink.pipeline import STEPS
+    T = maturity.table()
+    assert set(T.maturity) <= set(maturity.LABELS) and (T.note != "").all()
+    assert set(STEPS) <= set(T[T.kind == "step"].component)
+    lab = dict(zip(T.component, T.maturity))
+    for f in ("exports/broodlink.fam", "exports/pedigree_parents.tsv", "exports/pedigree_links.tsv", "exports/covariates.tsv", "exports/components.tsv", "exports.pedigree", "exports.sex"):
+        assert lab[f] == "[METHOD NOT YET CORRECT]", f
+    assert lab["families"] == "[TESTED]" and lab["haplotypes.scan"] == "[EXPERIMENTAL]"
+    assert main(["maturity"]) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[0].split("\t") == ["component", "kind", "maturity", "note"] and len(out) == len(T) + 1
+    from broodlink.cli import build_parser
+    h = build_parser().format_help()
+    assert "[METHOD NOT YET CORRECT]" in h and "sex attribution" in h and "[TESTED]" in h
+
+
+def test_caution_travels_with_the_pedigree_and_sex_files(named_run, capsys):
+    out, args, _r = named_run
+    d = os.path.join(out, "exports")
+    man = read(out, "exports/EXPORT_MANIFEST.tsv").set_index("file")
+    assert set(man.maturity) <= set(maturity.LABELS) and man.maturity.notna().all() and (man.maturity_note.fillna("") != "").all()
+    bad = ["broodlink.fam", "pedigree_parents.tsv", "pedigree_links.tsv", "covariates.tsv", "components.tsv"]
+    assert set(man.index[man.maturity == "[METHOD NOT YET CORRECT]"]) == set(bad)
+    for f in bad:
+        head = [l for l in open(os.path.join(d, f), encoding="utf-8") if l.startswith("#")]
+        assert any("[METHOD NOT YET CORRECT]" in l for l in head), f
+    first = open(os.path.join(d, "broodlink.fam"), encoding="utf-8").readline()
+    assert first.startswith("# [METHOD NOT YET CORRECT]") and "sex" in first and "parent" in first
+    assert "sex" in man.maturity_note["covariates.tsv"]
+    for f in ("features_long.tsv", "kinship_theta_matrix.tsv"):
+        assert man.maturity[f] == "[TESTED]" and any("maturity: [TESTED]" in l for l in open(os.path.join(d, f), encoding="utf-8").read(3000).splitlines())
+    assert "##broodlink_maturity=[EXPERIMENTAL]" in open(os.path.join(d, "inversion_karyotypes.vcf"), encoding="utf-8").read(2000)
+    # every step records its label; the run lists all labels; the run report repeats the caution
+    import json
+    for folder in ("02_families", "05_network", "07_barcode"):
+        j = json.load(open(os.path.join(out, folder, "summary.json"), encoding="utf-8"))
+        assert j["maturity"] in maturity.LABELS and j["maturity_note"]
+    M = read(out, "maturity.tsv")
+    assert list(M.columns) == ["component", "kind", "maturity", "note"] and (M.maturity == "[METHOD NOT YET CORRECT]").sum() >= 7
+    rep = open(os.path.join(out, "run_report.md"), encoding="utf-8").read()
+    assert "[METHOD NOT YET CORRECT]" in rep and "sex attribution" in rep and "parent assignment" in rep
+    # a warning is printed whenever the files are written
+    capsys.readouterr()
+    main(["export", *args, "--out", out])
+    printed = capsys.readouterr().out
+    assert printed.count("WARNING: [METHOD NOT YET CORRECT]") == 2 and "sex attribution" in printed and "founders" in printed

@@ -16,6 +16,14 @@ New
 - `SPEC.md`, `MANUAL.md` (PDF copies in `docs/`) and `docs/INTERFACE.md` (inputs, outputs,
   identifiers, coordinates and their base, exports).
 
+- Maturity labels (author, 8 December 2026): module `broodlink/maturity.py`, command
+  `broodlink maturity`, `maturity.tsv` of a run, field `maturity` of every `summary.json`,
+  columns `maturity` and `maturity_note` of `exports/EXPORT_MANIFEST.tsv`, a comment line in
+  the export files, labels in the command-line help and in the run report, and a warning at
+  run time. The pedigree files of the exports (parent assignment, founders, junction
+  handling) and the sex columns (sex attribution) are [METHOD NOT YET CORRECT]; the method was not
+  changed (docs/REVIEW_2026-12-08.md, section 9). `broodlink.fam` starts with one comment line.
+
 Fixed
 
 - An interval that carries a name (for example `A15` in column 4 of the `--inversions` BED)
@@ -27,6 +35,14 @@ Fixed
   supplied table (`id1 < id2` as text, no self pair, one row per pair).
 - The comment of `relatedness.method` said that `auto` uses the likelihood estimator of
   BroodLink; no step reads that key (the estimator is still not wired and not tested).
+
+- After the verification of the first export version: `broodlink.fam` writes `0` in both parent
+  columns by default (`exports.fam_parents: none`; `ids` writes the placeholder parents), because
+  PLINK treats fish with named, absent parents as non-founders; the karyotype VCF has `##contig`
+  lines, `POS` on the base before the interval and `INFO FEATURE` in place of a non-reserved
+  `SVTYPE` value; a GRM marker count that is not known is `NA`, not 0; `frequencies_by_group.tsv`
+  leaves the frequency empty on `NOT_TESTABLE` rows; column `in_fam_file` of `pedigree_links.tsv`
+  is now `as_shared_parent`; named intervals are numbered in genome order in the barcode figures.
 
 Unchanged: every step result. The example outputs in `example/expected` are returned as before.
 

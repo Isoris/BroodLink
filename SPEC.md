@@ -31,8 +31,8 @@ hundred fish, many of them siblings, sequenced at low coverage), BroodLink
   (Gate 1) and above a relative bar of structural-variant sharing (Gate 2).
 - BroodLink does not estimate theta and k0 / k1 / k2 from genotype likelihoods itself: it
   reads a relatedness table or calls NGSrelate; without either it uses a GRM (no k2).
-- A parent is never sampled: every parent ID is an inferred, unsampled individual of unknown
-  sex. Where a family lies on two or more supported links the number of shared parents is not
+- [METHOD NOT YET CORRECT] A parent is never sampled: every parent ID of the exports is a placeholder for an
+  unsampled individual of unknown sex (section 6). Where a family lies on two or more supported links the number of shared parents is not
   resolved.
 - Arrangement classes 0 and 2 are labels. BroodLink infers no orientation and no ancestral
   state, and a karyotype is a dosage of an arrangement, not a copy number.
@@ -55,7 +55,7 @@ hundred fish, many of them siblings, sequenced at low coverage), BroodLink
 | 08 Family effect | eta squared of each marker by family against permuted family labels | 1,000 permutations |
 | 09 Concordance | GRM of each marker class; AUC and recovery of within- against between-family pairs; bootstrap over families | 1,000 resamples |
 | 10 PCR markers | deletions inside an interval with a frequency difference >= 0.90 between the homokaryotype classes, heterokaryotypes at 0.30 to 0.70, length <= 1.8 kb; one flanking primer pair per interval (Primer3 settings of the original study, or a built-in routine) | `pcr.*` |
-| Exports | PLINK `.fam`, covariates, kinship matrices, karyotype and tag-variant VCF, long feature table, frequencies and fixed differences per group | `exports.*` |
+| Exports (pedigree files and sex columns [METHOD NOT YET CORRECT]) | PLINK `.fam`, covariates, kinship matrices, karyotype and tag-variant VCF, long feature table, frequencies and fixed differences per group | `exports.*` |
 
 Sources of every rule and threshold: [docs/EXTRACTED_METHOD.md](docs/EXTRACTED_METHOD.md).
 Agreement with the published numbers of the catfish cohort:
@@ -82,20 +82,58 @@ The contract is [docs/INTERFACE.md](docs/INTERFACE.md). In short:
 - Barcode call: `0/0`, `0/1`, `1/1` at posterior >= 0.90, else unresolved.
 - Exports: `CALLED`, `LOW_SIGNAL`, `NOT_TESTABLE`, with a reason; a missing value is never 0.
 
-## 6. Determinism
+## 6. Maturity labels
+
+- **[TESTED]**: unit tests and a known-answer or positive / negative control pass.
+- **[EXPERIMENTAL]**: runs, but is not validated against an independent answer.
+- **[METHOD NOT YET CORRECT]**: known or suspected wrong method.
+
+The labels are machine-readable: `broodlink maturity` prints them, a run writes `maturity.tsv`, every
+`summary.json` has the field `maturity`, `exports/EXPORT_MANIFEST.tsv` has the column `maturity`, the
+export files carry a comment line, and a warning is printed at run time for everything labelled [METHOD NOT YET CORRECT].
+A label describes the method and its tests, not one run.
+
+| Component | Label | Basis |
+|---|---|---|
+| Steps 00 QC, 01 relatedness, 02 families, 03 nomination, 04 audit, 05 network, 08 family effect, 09 concordance, 10 PCR markers | [TESTED] | simulated cohort with known truth; published numbers of the catfish cohort returned where stated in docs/REPRODUCTION.md. PCR primers are in-silico designs |
+| Step 06, karyotypes of supplied intervals | [TESTED] | simulated truth |
+| Step 06, scan for intervals | [EXPERIMENTAL] | candidates, not validated |
+| Step 06, arrangement-tag screen | [EXPERIMENTAL] | no independent answer |
+| Step 07, barcode of a single link | [TESTED] | simulated parents |
+| Step 07, junction rows (`J_<family>`) and tag evidence | [EXPERIMENTAL] | one parent assumed on every supported link of a junction family; candidate, not tested |
+| Likelihood estimator of k0 / k1 / k2 | [EXPERIMENTAL] | in the code, not called, not tested |
+| Exports: `kinship_theta_matrix.tsv`, `features_long.tsv`, `feature_annotation.tsv`, `frequencies_by_group.tsv`, `fixed_differences.tsv` | [TESTED] | read back against the step tables; known answers |
+| Exports: the two VCF files, the GRM files, pedigree components `cc` | [EXPERIMENTAL] | read back; not validated in an association analysis; CC member lists not compared with an independent table |
+| Exports: `broodlink.fam`, `pedigree_parents.tsv`, `pedigree_links.tsv`, parent columns of `covariates.tsv` and `components.tsv`, sex columns | [METHOD NOT YET CORRECT] | see the caution below |
+
+> **[METHOD NOT YET CORRECT]: pedigree inference and sex attribution.** The files `exports/broodlink.fam`,
+> `pedigree_parents.tsv` and `pedigree_links.tsv`, the columns `parent_slot_1` and `parent_slot_2` of
+> `covariates.tsv` and `components.tsv`, and the sex columns (`broodlink.fam` column 5, `covariates.tsv`
+> column `sex`) come from a method that is known or suspected to be wrong (author, 8 December 2026).
+> Parent assignment: the parent IDs are placeholders built from the families and the supported links, not a
+> reconstructed pedigree. Founders: a fish in no family is written without parents and is read as a founder
+> by Pdocs/REVIEW_2026-12-08.md, which it is not. Junction handling: links at a family on two or more supported links are left
+> out, or merged by an untested assumption. Sex attribution: the sex of a fish is copied from `--samples`
+> and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
+> slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
+> correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+
+## 7. Determinism
 
 A run is fixed by the inputs, the configuration and the seed (`seed: 1`). Every table header
 carries the version, the configuration hash and the seed. The nomination is a Monte Carlo
 test: the set of nominated pairs between small units changes a little with the seed below
 about 20,000 permutations ([docs/SWEEP.md](docs/SWEEP.md)).
 
-## 7. Tests
+## 8. Tests
 
-`pytest` (65 tests): unit tests of every rule, runs of the simulated cohort in each input
+`pytest` (67 tests): unit tests of every rule, runs of the simulated cohort in each input
 mode against the simulated truth, comparison with the stored example outputs, and the
 exports. No test needs the catfish cohort.
 
-## 8. Not implemented
+## 9. Not implemented
+
+A correct pedigree inference and sex attribution (section 6).
 
 A tested likelihood estimator of k0 / k1 / k2 (one is in the code, not called by any step);
 the parental-slot topology test of a junction; held-out validation of links; an exact maximum

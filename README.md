@@ -124,7 +124,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (65 tests, about eleven minutes; the unit
+Run the tests with `pip install pytest && pytest` (67 tests, about eleven minutes; the unit
 tests alone, `pytest tests/test_units.py`, take under a minute).
 
 ## Does it work?
@@ -137,7 +137,7 @@ the 7 links without a false one, and every marker class tells sibling pairs from
 of within- and between-family pairs, each SV class against the biSNPs outside SV regions, and
 the share of sibling pairs recovered at a strict cut). The weaker modes are in
 [docs/BENCHMARK.md](docs/BENCHMARK.md): with deletions alone, 12 of 15 families and 3 of 7
-links. On the real cohort the code was extracted from, the published numbers are returned
+links. On the catfish cohort the code was extracted from, the published numbers are returned
 from the original tables ([docs/REPRODUCTION.md](docs/REPRODUCTION.md)); no image of that
 cohort is shown here. Two data sets are not a validation: see [Limits](#limits).
 
@@ -196,12 +196,31 @@ folder `exports/`; `broodlink export` rewrites it alone.
 
 | File | Content |
 |---|---|
-| `broodlink.fam`, `pedigree_parents.tsv`, `pedigree_links.tsv` | PLINK `.fam` with family and parent IDs (parents are unsampled, inferred individuals; the two parent columns are slots, not sexes) |
+| `broodlink.fam`, `pedigree_parents.tsv`, `pedigree_links.tsv` | [METHOD NOT YET CORRECT] PLINK `.fam` with family and parent IDs (parents are unsampled, inferred individuals; the two parent columns are slots, not sexes) |
 | `covariates.tsv`, `components.tsv` | per individual: family, pedigree component (`CC1`, ...), population, sex, batch, depth, call rates, QC flags |
 | `kinship_theta_matrix.tsv`, `grm_<class>.grm.gz` + `.grm.id` | kinship of the relatedness step (square matrix) and the GRM of each marker class (GCTA text format) |
 | `inversion_karyotypes.vcf`, `arrangement_tag_variants.vcf` | karyotype of every individual at every structural-haplotype interval, and the tag deletions / duplications, as genotypes |
 | `features_long.tsv`, `feature_annotation.tsv` | one row per individual and feature with value, state (`CALLED`, `LOW_SIGNAL`, `NOT_TESTABLE`) and reason; coordinates 0-based, half-open |
 | `frequencies_by_group.tsv`, `fixed_differences.tsv` | frequency and fixed state of every karyotype and tag variant per cohort, population, pedigree component and family |
+
+> **[METHOD NOT YET CORRECT]: pedigree inference and sex attribution.** The files `exports/broodlink.fam`,
+> `pedigree_parents.tsv` and `pedigree_links.tsv`, the columns `parent_slot_1` and `parent_slot_2` of
+> `covariates.tsv` and `components.tsv`, and the sex columns (`broodlink.fam` column 5, `covariates.tsv`
+> column `sex`) come from a method that is known or suspected to be wrong (author, 8 December 2026).
+> Parent assignment: the parent IDs are placeholders built from the families and the supported links, not a
+> reconstructed pedigree. Founders: a fish in no family is written without parents and is read as a founder
+> by Pdocs/REVIEW_2026-12-08.md, which it is not. Junction handling: links at a family on two or more supported links are left
+> out, or merged by an untested assumption. Sex attribution: the sex of a fish is copied from `--samples`
+> and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
+> slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
+> correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+
+Every step and every export file carries a maturity label (`broodlink maturity`, `maturity.tsv`,
+column `maturity` of `exports/EXPORT_MANIFEST.tsv`):
+
+- **[TESTED]**: unit tests and a known-answer or positive / negative control pass.
+- **[EXPERIMENTAL]**: runs, but is not validated against an independent answer.
+- **[METHOD NOT YET CORRECT]**: known or suspected wrong method.
 
 A missing value is never written as 0, and a value is a dosage of an allele, not a copy
 number. Identifiers, coordinates and every column: [docs/INTERFACE.md](docs/INTERFACE.md).
@@ -282,7 +301,7 @@ published counterpart.
 
 ## A quick benchmark
 
-Small and clearly scoped: one simulated cohort, one real cohort, one seed. Details and
+Small and clearly scoped: one simulated cohort, the catfish cohort, one seed. Details and
 caveats in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 | Data | Mode | Families identical to reference | True / reference links kept | Run time |

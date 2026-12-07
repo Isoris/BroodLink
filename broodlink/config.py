@@ -130,6 +130,7 @@ DEFAULTS = {
     },
     # folder exports/: tables for association, QTL and breeding programs (new in BroodLink 0.3)
     "exports": {
+        "fam_parents": "none",                     # parent columns of broodlink.fam: none = 0 for every fish (PLINK then treats every fish as a founder) | ids = the placeholder parent IDs (PLINK commands then need --nonfounders)
         "junction_model": "unresolved",            # a family on two or more supported links: unresolved = those links are left out of the .fam file | same = one parent shared by the family and all its partners (the assumption of the barcode step; candidate, not tested)
         "cc_min_family_size": None,                # pedigree components (CC): links between families of at least this size; None = network.figure_min_family_size
         "min_called_per_group": 3,                 # fish with a genotype needed in a group before a feature is called fixed or segregating there

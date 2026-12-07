@@ -242,6 +242,7 @@ pcr:
   - 3000
   - 4000
 exports:
+  fam_parents: none
   junction_model: unresolved
   cc_min_family_size: null
   min_called_per_group: 3

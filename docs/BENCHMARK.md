@@ -1,7 +1,7 @@
 # A quick benchmark
 
 Scope, stated first: this is a small check that every input mode runs and of what each mode
-recovers, on **one simulated cohort (80 individuals, one seed)** and on **one real cohort (216
+recovers, on **one simulated cohort (80 individuals, one seed)** and on **the catfish cohort (216
 individuals)**. It is not a performance study and not a comparison with other tools. Run
 times are wall-clock seconds of a whole run on one laptop, with other jobs running at the
 same time; treat them as orders of magnitude.

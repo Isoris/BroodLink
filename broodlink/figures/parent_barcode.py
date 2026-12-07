@@ -90,7 +90,7 @@ def _singular(w):
 def _vectors(run):
     """Barcode table as vectors in genome order: (names, {parent: {column: codes}}, link list, junction list)."""
     B = run.t["barcode"]["barcode"]
-    num = interval_numbers(B.interval.astype(str)); names = sorted(num, key=num.get)
+    num = interval_numbers(B.interval.astype(str), run.interval_coords() if hasattr(run, 'interval_coords') else None); names = sorted(num, key=num.get)
     out, links, juncs = {}, [], []
     for par, g in B.groupby("parent", sort=False):
         d = {}

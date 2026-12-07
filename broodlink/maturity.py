@@ -1,0 +1,98 @@
+"""Maturity label of every step and of every export file.
+
+Three labels:
+
+  [TESTED]                  unit tests and a known-answer or positive / negative control pass
+  [EXPERIMENTAL]            runs, but is not validated against an independent answer
+  [METHOD NOT YET CORRECT]  the method is known or suspected to be wrong; do not use the
+                            result as it is
+
+The labels are written into `summary.json` of every step (field `maturity`), into
+`maturity.tsv` of a run, into `exports/EXPORT_MANIFEST.tsv` (column `maturity`), into the
+header of the export files, and printed by `broodlink maturity`. A step or a file labelled
+[METHOD NOT YET CORRECT] prints a warning at run time.
+
+A label describes the state of the method and of its tests, not the quality of one run.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+TESTED = "[TESTED]"
+EXPERIMENTAL = "[EXPERIMENTAL]"
+NOT_CORRECT = "[METHOD NOT YET CORRECT]"
+LABELS = (TESTED, EXPERIMENTAL, NOT_CORRECT)
+
+PEDIGREE_NOTE = ("parent assignment, founders and junction handling: the parent IDs are placeholders derived from the families and the supported links, "
+                 "not a reconstructed pedigree; a fish in no family is written without parents and is read as a founder by PLINK; "
+                 "links at a junction family are left out or merged by an untested assumption")
+SEX_NOTE = ("sex attribution: the sex of a fish is copied from the column sex of --samples and is not checked against any genetic evidence; "
+            "the sex of a parent is not inferred, so the father and mother columns are arbitrary slots")
+
+# step -> (label, note). Steps are the subcommands of the command line.
+STEPS = {
+    "qc": (TESTED, "flags fire on the planted samples of the simulated cohort (duplicate, low coverage); the rules are reimplemented from the written Methods"),
+    "relatedness": (TESTED, "a supplied table is used as it is; the GRM separates simulated sibs; the call of NGSrelate is tested with a stand-in binary, not the estimator"),
+    "families": (TESTED, "15 of 15 simulated families returned; 51 of 51 families of the original cohort returned from its relatedness table"),
+    "nomination": (TESTED, "the 7 simulated links are nominated and no other; screening only"),
+    "audit": (TESTED, "simulated links kept, none false; the support bar of Gate 2 is relative"),
+    "network": (TESTED, "components and the slot limit on known graphs; latent parents are bookkeeping labels, not reconstructed parents"),
+    "haplotypes": (TESTED, "karyotypes of supplied intervals agree with the simulated truth; the scan is [EXPERIMENTAL] (part haplotypes.scan)"),
+    "barcode": (TESTED, "shared-parent genotypes of single links agree with the simulated parents; junction rows are [EXPERIMENTAL] (part barcode.junction)"),
+    "family_effect": (TESTED, "above the permutation null on the simulated cohort; published values of the original cohort returned"),
+    "concordance": (TESTED, "AUC and recovery on the simulated cohort; published values of the original cohort returned"),
+    "pcr": (TESTED, "screening and design rules against known answers; primers are in-silico designs, none was tested in a laboratory"),
+    "exports": (NOT_CORRECT, "the pedigree files and the sex columns are [METHOD NOT YET CORRECT]; the other files carry their own label (exports/EXPORT_MANIFEST.tsv)"),
+}
+
+# parts of a step that carry another label than the step
+PARTS = {
+    "haplotypes.scan": (EXPERIMENTAL, "intervals found by the scan are candidates, detected automatically, not validated"),
+    "haplotypes.tag_variants": (EXPERIMENTAL, "the rule is unchanged since version 0.1.0 and the published counts come from it; no test against an independent answer"),
+    "barcode.junction": (EXPERIMENTAL, "one parent is assumed on every supported link of a junction family; candidate, not tested"),
+    "barcode.tag_evidence": (EXPERIMENTAL, "differs in part from the original because the original tag catalogue could not be rebuilt"),
+    "relatedness.ml": (EXPERIMENTAL, "likelihood estimator of k0 / k1 / k2: in the code, not called by any step, not tested"),
+    "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),
+    "exports.sex": (NOT_CORRECT, SEX_NOTE),
+}
+
+# export file (grm = every grm_<class>.grm.gz / .grm.id) -> (label, note)
+EXPORTS = {
+    "broodlink.fam": (NOT_CORRECT, PEDIGREE_NOTE + "; " + SEX_NOTE),
+    "pedigree_parents.tsv": (NOT_CORRECT, PEDIGREE_NOTE),
+    "pedigree_links.tsv": (NOT_CORRECT, PEDIGREE_NOTE),
+    "covariates.tsv": (NOT_CORRECT, "columns sex, parent_slot_1, parent_slot_2 only (" + SEX_NOTE + "); the other columns are copies of the step tables [TESTED]; column cc [EXPERIMENTAL]"),
+    "components.tsv": (NOT_CORRECT, "columns parent_slot_1, parent_slot_2 only (parent assignment); columns cc, cc_n_families, cc_n_fish [EXPERIMENTAL]: the rule returns the component sizes of the original cohort, the member lists were not compared with an independent table"),
+    "kinship_theta_matrix.tsv": (TESTED, "read back and compared with the pair table of step 01"),
+    "grm": (EXPERIMENTAL, "layout checked by reading the files back; the values are the GRM of step 09; not validated in an association analysis"),
+    "inversion_karyotypes.vcf": (EXPERIMENTAL, "genotypes read back equal the matrix of step 06; the record form (REF N, ALT <CLASS2>) is not a standard structural-variant record"),
+    "arrangement_tag_variants.vcf": (EXPERIMENTAL, "genotypes read back equal the SV input; not validated in an association analysis"),
+    "features_long.tsv": (TESTED, "every fish x feature once; values equal the step tables; a missing value is never 0"),
+    "feature_annotation.tsv": (TESTED, "coordinates compared with the interval and variant tables"),
+    "frequencies_by_group.tsv": (TESTED, "counts and states against known answers"),
+    "fixed_differences.tsv": (TESTED, "against known answers"),
+    "EXPORT_MANIFEST.tsv": (TESTED, "file list"),
+}
+
+
+def of_step(step):
+    return STEPS.get(step, (EXPERIMENTAL, "no label recorded"))
+
+
+def of_export(name):
+    key = "grm" if str(name).startswith("grm_") else str(name)
+    return EXPORTS.get(key, (EXPERIMENTAL, "no label recorded"))
+
+
+def table():
+    """One row per step, part and export file: component, kind, maturity, note."""
+    rows = [{"component": k, "kind": "step", "maturity": v[0], "note": v[1]} for k, v in STEPS.items()]
+    rows += [{"component": k, "kind": "part of a step", "maturity": v[0], "note": v[1]} for k, v in PARTS.items()]
+    rows += [{"component": "exports/" + ("grm_<class>.grm.gz, grm_<class>.grm.id" if k == "grm" else k), "kind": "export file", "maturity": v[0], "note": v[1]} for k, v in EXPORTS.items()]
+    return pd.DataFrame(rows, columns=["component", "kind", "maturity", "note"])
+
+
+def warnings():
+    """Lines printed at run time for everything labelled [METHOD NOT YET CORRECT]."""
+    return [f"{NOT_CORRECT} exports/broodlink.fam, pedigree_parents.tsv, pedigree_links.tsv and the parent columns of covariates.tsv and components.tsv: {PEDIGREE_NOTE}",
+            f"{NOT_CORRECT} sex columns of exports/broodlink.fam and covariates.tsv: {SEX_NOTE}"]

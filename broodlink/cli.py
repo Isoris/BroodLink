@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import __version__
+from . import __version__, maturity
 from .config import load_config
 from .pipeline import FOLDER, STEPS, Run
 
@@ -51,11 +51,18 @@ def build_parser():
                                  "from one cohort of related individuals without a pedigree. Families are relatedness-based groups, not pedigree records.")
     ap.add_argument("--version", action="version", version=f"broodlink {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    add_inputs(sub.add_parser("run", help="run every step, then the tables, statistics, figures, tracks and reports"))
+    caution = (f"Maturity labels: {maturity.TESTED} unit tests and a known-answer or control pass; {maturity.EXPERIMENTAL} runs, not validated against an independent answer; "
+               f"{maturity.NOT_CORRECT} known or suspected wrong method. {maturity.NOT_CORRECT}: the pedigree files of exports/ (parent assignment, founders, junction handling) "
+               "and the sex columns (sex attribution). `broodlink maturity` lists every label.")
+    ap.epilog = caution
+    add_inputs(sub.add_parser("run", help=f"run every step, then the tables, statistics, figures, tracks, reports and exports (exports: pedigree files and sex columns {maturity.NOT_CORRECT})", epilog=caution))
     for name, step in STEP_CMD.items():
-        add_inputs(sub.add_parser(name, help=f"re-run step {FOLDER[step]} alone (earlier steps are read from --out; later steps are not re-run)"))
+        add_inputs(sub.add_parser(name, help=f"{maturity.of_step(step)[0]} re-run step {FOLDER[step]} alone (earlier steps are read from --out; later steps are not re-run)"))
     add_inputs(sub.add_parser("report", help="rebuild figures, tables, tracks and reports from the tables in --out"))
-    add_inputs(sub.add_parser("export", help="rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out"))
+    add_inputs(sub.add_parser("export", help=f"rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out. "
+                                             f"{maturity.NOT_CORRECT}: the pedigree files (parent assignment, founders, junction handling) and the sex columns (sex attribution); "
+                                             "the label of every file is in exports/EXPORT_MANIFEST.tsv", epilog=caution))
+    sub.add_parser("maturity", help="print the maturity label of every step, part and export file as a table (component, kind, maturity, note)")
     sp = sub.add_parser("sweep", help="parameter sweeps with a discriminator for every setting (synthetic data by default)")
     sp.add_argument("--data", default="tests/data", help="folder made by tests/data/simulate_pedigree.py")
     sp.add_argument("--out", default="sweep_out")
@@ -81,6 +88,8 @@ def make_cfg(a):
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
+    if a.cmd == "maturity":
+        sys.stdout.write(maturity.table().to_csv(sep="\t", index=False, lineterminator="\n")); return 0
     from .io import set_verbosity
     # sweeps and the benchmark run the pipeline many times: keep their output to one line per run
     set_verbosity(1 if getattr(a, "quiet", False) or a.cmd in ("sweep", "benchmark") else 2)

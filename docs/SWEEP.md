@@ -15,7 +15,7 @@ Two data sets:
    not correctness, because no pedigree exists. Run from existing intermediate tables through a
    local, git-ignored script; no sample identifier appears below.
 
-Scope: one simulated cohort with one seed, and one real cohort. The sweeps show how sensitive
+Scope: one simulated cohort with one seed, and the catfish cohort. The sweeps show how sensitive
 each result is around the default; they do not establish optimal values for other cohorts.
 No default was changed as a result of these sweeps.
 
