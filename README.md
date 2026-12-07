@@ -384,5 +384,8 @@ Andres Q. (2026) BroodLink: adaptive reconstruction of full-sib families, shared
 and structural-haplotype barcodes from low-coverage cohorts. Version 0.2.0. Zenodo.
 https://doi.org/10.5281/zenodo.24249045. Repository: https://github.com/Isoris/BroodLink.
 
+Version 0.2.0 was published on Zenodo on 2026-11-16: version DOI 10.5281/zenodo.24249045,
+concept DOI 10.5281/zenodo.24249044 (all versions).
+
 See [CITATION.cff](CITATION.cff). The method is described in the thesis chapter the code was
 extracted from; a reference will be added when it is public.

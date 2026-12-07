@@ -3,7 +3,7 @@ message: "If you use BroodLink, please cite it as below."
 title: "BroodLink: adaptive reconstruction of full-sib families, shared-parent links and structural-haplotype barcodes from low-coverage cohorts"
 type: software
 version: 0.2.0
-date-released: "2026-11-15"
+date-released: "2026-11-16"
 license: MIT
 authors:
   - family-names: Andres
@@ -12,6 +12,13 @@ authors:
     affiliation: "Kasetsart University"
 repository-code: "https://github.com/Isoris/BroodLink"
 doi: "10.5281/zenodo.24249045"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24249045"
+    description: "Version DOI (0.2.0)"
+  - type: doi
+    value: "10.5281/zenodo.24249044"
+    description: "Concept DOI (all versions)"
 keywords:
   - relatedness
   - full-sib families
