@@ -256,7 +256,7 @@ def run_report(run, fig_manifest):
     if fig_manifest is not None and len(fig_manifest):
         L += ["", "## Figures", "", _md(fig_manifest[["file", "title", "status"]])]
     L += ["", "## Maturity", "", f"{maturity.TESTED} = unit tests and a known-answer or control pass; {maturity.EXPERIMENTAL} = runs, not validated against an independent answer; "
-          f"{maturity.NOT_CORRECT} = known or suspected wrong method. Every label: `maturity.tsv`; export files: `exports/EXPORT_MANIFEST.tsv`.", ""] + [f"- **{w}**" for w in maturity.warnings()]
+          f"{maturity.NOT_CORRECT} = known or suspected wrong method. Every label: `maturity.tsv`; export files: `exports/EXPORT_MANIFEST.tsv`.", ""] + [f"- **{w}**" for w in maturity.warnings() + maturity.step_warnings("network") + maturity.step_warnings("barcode")]
     L += ["", "## Capability table", "", "Confidence: *benchmarked* = the step ran as in the analysis the code was extracted from, on inputs of the kind it was benchmarked on; "
           "*provisional* = it ran in a mode that was not benchmarked (single input, too few markers, intervals from the scan, links not audited); "
           "*reimplemented from Methods* = no original code existed; *skipped* = not run.", "", _md(capability(run)), ""]
@@ -384,7 +384,8 @@ def write_tables(run):
         if df is None:
             continue
         desc = run.files[step][key][1]
-        write_tsv(df, os.path.join(d, name + ".tsv"), run.header(desc))
+        mat = maturity.of_table(step, key)
+        write_tsv(df, os.path.join(d, name + ".tsv"), run.header(desc) + ([mat] if mat else []))
         made.append((name, sheet, df, desc))
         for c in df.columns:
             defs.append({"table": name, "column": c, "definition": COLUMN_DEFS.get(c, "see the description of the table")})

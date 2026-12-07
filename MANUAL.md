@@ -107,8 +107,10 @@ compatible pairs pass by construction. A half-sib link cannot be told from other
 second-degree relationships between two families.
 
 How to read a barcode: `call` is given at posterior >= 0.90, otherwise `unresolved`. A
-junction row (`J_<family>`) assumes the same parent on every supported link of that family;
-it is a candidate.
+junction row (`J_<family>`) assumes the same parent on every supported link of that family:
+[EXPERIMENTAL], breeder reuse; parentage not confirmed. The latent-parent labels of
+`05_network/latent_parents.tsv` carry the same label and note.
+The families of step 02 are [EXPERIMENTAL]: no independent pedigree check exists.
 
 ## 6. Using the results in association, QTL and breeding programs
 
@@ -126,6 +128,11 @@ The folder `exports/` is written by every run (section 5 of
 > and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
 > slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
 > correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+>
+> Status (author, 8 December 2026): these pedigree and sex outputs are **not used in the manuscript**. The intended
+> method is **genetic only** and is future work; no new inference method is part of this version. Tables of tags
+> or records are accepted as optional input: the columns `sex`, `population`, `tag`, `sire`, `dam`, `father`,
+> `mother` of `--samples` are carried into `covariates.tsv` (`record_<column>`, [EXPERIMENTAL]) and used by no step.
 
 Every file has a maturity label in `exports/EXPORT_MANIFEST.tsv` (column `maturity`) and in a comment line
 of the file; `broodlink maturity` prints the label of every step and file:
@@ -164,7 +171,8 @@ row per fish).
   the sampled fish of a group.
 
 Pedigree in `broodlink.fam` ([METHOD NOT YET CORRECT]): the file starts with one comment line (`#`) that carries
-the caution; remove it with `grep -v '^#'` for a program that does not skip comment lines. Both parent
+the caution. PLINK 2 reads the file with that line; for a program that does not skip comment lines (PLINK 1.9)
+set `exports: {fam_comment_line: false}` or remove the line with `grep -v '^#'`. Both parent
 columns are `0` for every fish by default, so that PLINK treats every fish as a founder; the placeholder
 parents are in `pedigree_parents.tsv` and in the `parent_slot` columns of `covariates.tsv`. With
 `exports: {fam_parents: ids}` the placeholder IDs are written into the `.fam` file: PLINK then counts only
@@ -192,7 +200,9 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # 67 tests, about eleven minutes
+pip install pytest && pytest                 # default suite, 46 tests
+pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
+pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute
 pytest tests/test_exports.py                 # exports and named intervals, about two minutes
 ```

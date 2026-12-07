@@ -44,6 +44,13 @@ Fixed
   leaves the frequency empty on `NOT_TESTABLE` rows; column `in_fam_file` of `pedigree_links.tsv`
   is now `as_shared_parent`; named intervals are numbered in genome order in the barcode figures.
 
+- Decisions of 8 December: [METHOD NOT YET CORRECT] stays on the pedigree inference and the sex
+  attribution only; the junction rows of the barcode and the latent-parent labels of step 05 are
+  [EXPERIMENTAL] (breeder reuse; parentage not confirmed; comment line in their tables); the family
+  reconstruction of step 02 is [EXPERIMENTAL]; `exports.fam_comment_line: false` leaves the caution
+  line out of `broodlink.fam`; the tests that need the full example run with every figure are marked
+  `slow` and left out of the default suite (`pytest -m slow`).
+
 Unchanged: every step result. The example outputs in `example/expected` are returned as before.
 
 ## 0.2.0 (2026-11-15)

@@ -11,11 +11,11 @@ version 0.2.0.
 | Entity | Identifier | Where it comes from | Stable across runs? |
 |---|---|---|---|
 | Fish | fish ID = the sample name of the inputs, used as given (in the catfish cohort: the SRA sample name, in full) | header of the VCF / Beagle / matrix, `id1`, `id2` of the relatedness table, first column of `--samples` | yes: never renamed, never shortened |
-| Family | `F<number>` (`F1` = the largest family) | step 02; or the labels of `--families` | only with `--families`. Reconstructed names depend on family sizes; pass the label file of the earlier run with `--families` to keep them |
+| Family ([EXPERIMENTAL]: no independent pedigree check) | `F<number>` (`F1` = the largest family) | step 02; or the labels of `--families` | only with `--families`. Reconstructed names depend on family sizes; pass the label file of the earlier run with `--families` to keep them |
 | Unit | family ID, or `S_<fish ID>` for a fish in no family | step 02 | as the family |
 | Link | `<family>x<family>` (for example `F1xF3`), families in the order of the nomination table | steps 03 to 05 | as the families |
 | Shared parent of a link (barcode) | column `parent` = the link name; a junction parent is `J_<family>` | step 07 | as the families |
-| Latent parent (bookkeeping label) | `H<number>` per minimum family size | step 05, `latent_parents.tsv` | no: numbered per run and per tier; a label of a maximal set of mutually linked families, not a reconstructed parent |
+| Latent parent (bookkeeping label), [EXPERIMENTAL]: breeder reuse; parentage not confirmed | `H<number>` per minimum family size | step 05, `latent_parents.tsv` | no: numbered per run and per tier; a label of a maximal set of mutually linked families, not a reconstructed parent |
 | Network component | integer in `05_network/network_families.tsv`, `N<number>` in the exports | step 05: every nominated link that was not rejected, any family size; largest number of fish first | no: changes with the links kept |
 | Pedigree component (CC) **new** | `CC<number>` | `exports/components.tsv`: families joined by nominated links that were not rejected, between families of at least `exports.cc_min_family_size` fish (default 3 = `network.figure_min_family_size`). `CC1` holds the most families; ties by the sorted family names compared as text (`F10` before `F2`) | yes for fixed families and links. On the stored tables of the catfish cohort this rule gives six components of 7, 4, 4, 3, 2 and 2 families with 39, 18, 23, 10, 11 and 9 fish, the sizes of CC1 to CC6 in manuscript 2 |
 | Parent in the pedigree file **new**, [METHOD NOT YET CORRECT] | `<family>_P1`, `<family>_P2` (parent of one family), `SP_<family>x<family>` (shared parent of one supported link), `J_<family>` (only with `exports.junction_model: same`) | `exports/pedigree_parents.tsv` | as the families |
@@ -74,7 +74,7 @@ At least one of `--relatedness`, `--bisnp` / `--beagle`, `--gt`, `--snp_indel`, 
 | `--snp_indel`, `--vcf` | VCF / gVCF with GT | multi-allelic and reference-only records are skipped |
 | `--haplotypes` | TSV, wide (fish x intervals or intervals x fish, first column = the names) or long (three columns: `interval`, `sample`, genotype) | genotypes 0, 1, 2; anything else is missing |
 | `--inversions` | BED: chrom, start, end, name, optional tier | the name is the interval ID |
-| `--samples` | TSV with a header starting with `id` (or `sample`, `fish_id`, `individual`); optional columns `sex`, `batch`, `group`, `population` | defines the fish and their order; fish absent from it are ignored |
+| `--samples` | TSV with a header starting with `id` (or `sample`, `fish_id`, `individual`); optional columns `sex`, `batch`, `group`, `population`, and the record columns `tag`, `sire`, `dam`, `father`, `mother` (carried into `exports/covariates.tsv` as `record_<column>`, [EXPERIMENTAL], used by no step) | defines the fish and their order; fish absent from it are ignored |
 | `--families` | TSV: `individual` (or `sample`, `fish_id`, `id`) and `family` (or `unit`) | labels are kept; `unassigned`, empty and `S_...` mean no family |
 | `--depth` | TSV (fish ID, depth columns) or a folder of mosdepth summaries | QC only |
 | `--genome` | FASTA index (`.fai`) | chromosome lengths |
@@ -96,9 +96,9 @@ analysis set, marker classes, relatedness source, callable span). Read them with
 | `02_families/` | `family_membership.tsv`, `families.tsv` | `individual`, `unit`, `family`, `membership`, `family_size`; `family`, `n`, `closure`, `status` |
 | `03_nomination/` | `unit_pair_nomination.tsv` | `unit_a`, `unit_b`, `fraction`, `p_perm`, `q_value`, `nominated` |
 | `04_audit/` | `audit_edges.tsv`, `audit_gate2_summary.tsv` | `LLR_one`, `LLR_both`, `gate1`, `share_<class>`, `link_class` |
-| `05_network/` | `network_links.tsv`, `network_families.tsv`, `latent_parents.tsv`, `slot_limit_violations.tsv` | `unit_a`, `unit_b`, `status` (supported, Gate-1 only, provisional, rejected, nominated not audited), `component` |
+| `05_network/` | `network_links.tsv`, `network_families.tsv`, `latent_parents.tsv` ([EXPERIMENTAL]), `slot_limit_violations.tsv` | `unit_a`, `unit_b`, `status` (supported, Gate-1 only, provisional, rejected, nominated not audited), `component` |
 | `06_structural_haplotypes/` | `structural_haplotypes.tsv`, `structural_haplotype_genotypes.tsv` (fish x intervals, -1 = missing; can be passed back as `--haplotypes`), `structural_haplotype_calls_long.tsv`, `arrangement_tag_variants.tsv` | `interval`, `chrom`, `start`, `end`, `tier`; `variant_id`, `svtype`, `carrier_frequency_class_0`, `carrier_frequency_class_2`, `difference` (tag strength), `tagged_arrangement`, `fully_private` |
-| `07_barcode/` | `shared_parent_barcode.tsv`, `obligate_tag_variants.tsv`, `barcode_tag_evidence.tsv`, `barcode_interval_genes.tsv` | `parent`, `kind` (link / junction), `families`, `interval`, `p_00`, `p_01`, `p_11`, `call`, `posterior` |
+| `07_barcode/` | `shared_parent_barcode.tsv`, `obligate_tag_variants.tsv`, `barcode_tag_evidence.tsv`, `barcode_interval_genes.tsv` | `parent`, `kind` (link / junction; junction rows are [EXPERIMENTAL]: breeder reuse; parentage not confirmed), `families`, `interval`, `p_00`, `p_01`, `p_11`, `call`, `posterior` |
 | `08_family_effect/`, `09_cross_marker_concordance/` | `family_effect_summary.tsv`, `cross_marker_concordance.tsv`, `kinship_grm.npz` + `kinship_grm_individuals.tsv` | |
 | `10_pcr_markers/` | `pcr_candidate_deletions.tsv`, `pcr_primers.tsv`, `pcr_markers_per_interval.tsv`, `pcr_primer_order_list.tsv` | `marker`, `interval`, `variant_id`, primers, product sizes |
 | `tables/` | `T01` to `T16` and one XLSX | the same tables, numbered |
@@ -121,6 +121,11 @@ alone from the tables in `--out` (give the same inputs as for the run). Settings
 > and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
 > slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
 > correct method would need: [docs/REVIEW_2026-12-08.md](REVIEW_2026-12-08.md), section 9.
+>
+> Status (author, 8 December 2026): these pedigree and sex outputs are **not used in the manuscript**. The intended
+> method is **genetic only** and is future work; no new inference method is part of this version. Tables of tags
+> or records are accepted as optional input: the columns `sex`, `population`, `tag`, `sire`, `dam`, `father`,
+> `mother` of `--samples` are carried into `covariates.tsv` (`record_<column>`, [EXPERIMENTAL]) and used by no step.
 
 Maturity labels (column `maturity` and `maturity_note` of `EXPORT_MANIFEST.tsv`; a `# maturity: ...` comment line
 after the header lines of every TSV; `##broodlink_maturity=` in the VCF files; field `maturity` of every
@@ -140,11 +145,11 @@ after the header lines of every TSV; `##broodlink_maturity=` in the VCF files; f
 
 | File | Format | Content |
 |---|---|---|
-| `broodlink.fam` | PLINK `.fam`, space-separated, one comment line (`#`, the caution) then no header | `FID` = unit (family ID, or `S_<fish ID>`), `IID` = fish ID, two parent columns, sex (1 male, 2 female, 0 unknown, from column `sex` of `--samples`), phenotype `-9`. One row per fish of the analysis set, in the order of `family_membership.tsv`. Parent columns: `0` for every fish by default (`exports.fam_parents: none`); the placeholder parent IDs with `exports.fam_parents: ids` |
+| `broodlink.fam` | PLINK `.fam`, space-separated, one comment line (`#`, the caution; `exports.fam_comment_line: false` leaves it out) then no header | `FID` = unit (family ID, or `S_<fish ID>`), `IID` = fish ID, two parent columns, sex (1 male, 2 female, 0 unknown, from column `sex` of `--samples`), phenotype `-9`. One row per fish of the analysis set, in the order of `family_membership.tsv`. Parent columns: `0` for every fish by default (`exports.fam_parents: none`); the placeholder parent IDs with `exports.fam_parents: ids` |
 | `pedigree_parents.tsv` | TSV | every parent ID of the `.fam` file: `kind`, `slot`, `families`, `n_offspring_fish`, `sampled` (always False), `sex` (unknown) |
 | `pedigree_links.tsv` | TSV | every supported link: `as_shared_parent` (written as one shared parent in `pedigree_parents.tsv` and the `parent_slot` columns), `parent_id`, `reason` when it is left out |
 | `components.tsv` | TSV | per family: `n_fish`, `cc`, `cc_n_families`, `cc_n_fish`, `network_component`, the two parent IDs |
-| `covariates.tsv` | TSV | per fish: `fish_id`, `FID`, `family`, `family_size`, `membership`, `cc`, `network_component`, `parent_slot_1`, `parent_slot_2`, `population`, `sex`, `batch`, `depth_mask`, `depth_assembly`, `call_rate_<class>`, `qc_flags`, `in_unrelated_subset` |
+| `covariates.tsv` | TSV | per fish: `fish_id`, `FID`, `family`, `family_size`, `membership`, `cc`, `network_component`, `parent_slot_1`, `parent_slot_2`, `population`, `sex`, `batch`, `record_<column>` (when the sample table holds `tag`, `sire`, `dam`, `father`, `mother`), `depth_mask`, `depth_assembly`, `call_rate_<class>`, `qc_flags`, `in_unrelated_subset` |
 | `kinship_theta_matrix.tsv` | TSV, square, first column `fish_id` | theta of step 01, order of `covariates.tsv`; diagonal 0.5; empty = pair absent. A relationship matrix on the GRM scale is 2 x theta |
 | `grm_<class>.grm.gz`, `grm_<class>.grm.id` | GCTA text GRM | VanRaden GRM of each marker class of step 09 (`SNP`, `SNP_masked`, `DEL`, `DUP`, `HAPLOTYPE`): row index, column index, number of markers (`NA` with a note in the run report when the count is not known, never 0), value; `.grm.id` = `FID`, `IID` |
 | `inversion_karyotypes.vcf` | VCF 4.2 | one record per interval with coordinates: `POS` = the base before the interval (BED start), `END`, `ID` = interval name, `REF` = `N`, `ALT` = `<CLASS2>`, `GT` = copies of the class-2 arrangement, `PP` = posterior of the assigned class (local-PCA calls only), `INFO` `FEATURE=STRUCTURAL_HAPLOTYPE` (not `SVTYPE`: the record is not a structural-variant call), `NS`, `AF`, `TIER`, `SOURCE`; `##contig` lines for the sequences of the records, with lengths when `--genome` is given |

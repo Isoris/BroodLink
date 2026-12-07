@@ -124,8 +124,9 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (67 tests, about eleven minutes; the unit
-tests alone, `pytest tests/test_units.py`, take under a minute).
+Run the tests with `pip install pytest && pytest` (46 tests; the unit tests alone,
+`pytest tests/test_units.py`, take under a minute). The 21 tests that need the full example run with
+every figure are left out by default: `pytest -m slow`.
 
 ## Does it work?
 
@@ -214,6 +215,15 @@ folder `exports/`; `broodlink export` rewrites it alone.
 > and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
 > slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
 > correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+>
+> Status (author, 8 December 2026): these pedigree and sex outputs are **not used in the manuscript**. The intended
+> method is **genetic only** and is future work; no new inference method is part of this version. Tables of tags
+> or records are accepted as optional input: the columns `sex`, `population`, `tag`, `sire`, `dam`, `father`,
+> `mother` of `--samples` are carried into `covariates.tsv` (`record_<column>`, [EXPERIMENTAL]) and used by no step.
+
+[METHOD NOT YET CORRECT] applies to the pedigree inference and the sex attribution only. [EXPERIMENTAL]: the junction rows of the
+barcode (`J_<family>`) and the latent-parent labels of step 05 (breeder reuse; parentage not confirmed), and the
+family reconstruction of step 02 (no independent pedigree check exists).
 
 Every step and every export file carries a maturity label (`broodlink maturity`, `maturity.tsv`,
 column `maturity` of `exports/EXPORT_MANIFEST.tsv`):

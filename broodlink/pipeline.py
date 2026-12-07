@@ -128,7 +128,8 @@ class Run:
     def put(self, step, key, df, fname, description):
         self.t.setdefault(step, {})[key] = df
         self.files.setdefault(step, {})[key] = (fname, description)
-        write_tsv(df, os.path.join(self.out, FOLDER[step], fname), self.header(description))
+        mat = maturity.of_table(step, key)
+        write_tsv(df, os.path.join(self.out, FOLDER[step], fname), self.header(description) + ([mat] if mat else []))
 
     def finish(self, step, summary, t0):
         self.s[step] = summary
@@ -905,6 +906,8 @@ class Run:
                 log(f"[{i + 1}/{len(STEPS)}] {FOLDER[step]} {maturity.of_step(step)[0]}: {WHAT[step]}")
                 if maturity.of_step(step)[0] == maturity.NOT_CORRECT:
                     log(f"WARNING: {maturity.NOT_CORRECT} step {FOLDER[step]}: {maturity.of_step(step)[1]}")
+                for w in maturity.step_warnings(step):          # a part of the step with its own caution
+                    log("WARNING: " + w); self.notes.append("WARNING: " + w)
                 getattr(self, "step_" + step)()
             else:
                 try:

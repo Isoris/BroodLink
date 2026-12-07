@@ -11,7 +11,6 @@ from conftest import DATA, FULL, ROOT, read, summary
 from broodlink import __version__
 from broodlink.cli import main
 
-pytestmark = pytest.mark.slow
 
 
 def partition(M):

@@ -95,12 +95,15 @@ A label describes the method and its tests, not one run.
 
 | Component | Label | Basis |
 |---|---|---|
-| Steps 00 QC, 01 relatedness, 02 families, 03 nomination, 04 audit, 05 network, 08 family effect, 09 concordance, 10 PCR markers | [TESTED] | simulated cohort with known truth; published numbers of the catfish cohort returned where stated in docs/REPRODUCTION.md. PCR primers are in-silico designs |
+| Steps 00 QC, 01 relatedness, 03 nomination, 04 audit, 05 network (components, slot limit), 08 family effect, 09 concordance, 10 PCR markers | [TESTED] | simulated cohort with known truth; published numbers of the catfish cohort returned where stated in docs/REPRODUCTION.md. PCR primers are in-silico designs |
 | Step 06, karyotypes of supplied intervals | [TESTED] | simulated truth |
 | Step 06, scan for intervals | [EXPERIMENTAL] | candidates, not validated |
 | Step 06, arrangement-tag screen | [EXPERIMENTAL] | no independent answer |
+| Step 02, family reconstruction | [EXPERIMENTAL] | the simulated families and the 51 published families are returned, but no independent pedigree check exists (no known parents, no pedigree records) |
 | Step 07, barcode of a single link | [TESTED] | simulated parents |
-| Step 07, junction rows (`J_<family>`) and tag evidence | [EXPERIMENTAL] | one parent assumed on every supported link of a junction family; candidate, not tested |
+| Step 07, junction rows (`J_<family>`, kind = junction) | [EXPERIMENTAL] | breeder reuse; parentage not confirmed. One parent is assumed on every supported link of a junction family; the barcode of a parent shared by three families rests on this assumption |
+| Step 05, latent-parent labels (`H<number>`, `latent_parents.tsv`) | [EXPERIMENTAL] | breeder reuse; parentage not confirmed. Maximal sets of mutually linked families taken as one parent each; bookkeeping labels |
+| Step 07, tag evidence | [EXPERIMENTAL] | the original tag catalogue could not be rebuilt |
 | Likelihood estimator of k0 / k1 / k2 | [EXPERIMENTAL] | in the code, not called, not tested |
 | Exports: `kinship_theta_matrix.tsv`, `features_long.tsv`, `feature_annotation.tsv`, `frequencies_by_group.tsv`, `fixed_differences.tsv` | [TESTED] | read back against the step tables; known answers |
 | Exports: the two VCF files, the GRM files, pedigree components `cc` | [EXPERIMENTAL] | read back; not validated in an association analysis; CC member lists not compared with an independent table |
@@ -117,6 +120,11 @@ A label describes the method and its tests, not one run.
 > and not checked; the sex of a parent is not inferred, so the father and mother columns are arbitrary
 > slots. Do not use these files or columns as a pedigree or as sex in an analysis. Reasons and what a
 > correct method would need: [docs/REVIEW_2026-12-08.md](docs/REVIEW_2026-12-08.md), section 9.
+>
+> Status (author, 8 December 2026): these pedigree and sex outputs are **not used in the manuscript**. The intended
+> method is **genetic only** and is future work; no new inference method is part of this version. Tables of tags
+> or records are accepted as optional input: the columns `sex`, `population`, `tag`, `sire`, `dam`, `father`,
+> `mother` of `--samples` are carried into `covariates.tsv` (`record_<column>`, [EXPERIMENTAL]) and used by no step.
 
 ## 7. Determinism
 
@@ -127,9 +135,10 @@ about 20,000 permutations ([docs/SWEEP.md](docs/SWEEP.md)).
 
 ## 8. Tests
 
-`pytest` (67 tests): unit tests of every rule, runs of the simulated cohort in each input
-mode against the simulated truth, comparison with the stored example outputs, and the
-exports. No test needs the catfish cohort.
+`pytest` (46 tests, the default suite): unit tests of every rule, runs of the simulated cohort in each
+input mode against the simulated truth, and the exports. `pytest -m slow` (21 tests): the tests that
+need the full run of the example with every figure, among them the comparison with the stored
+example outputs. No test needs the catfish cohort.
 
 ## 9. Not implemented
 

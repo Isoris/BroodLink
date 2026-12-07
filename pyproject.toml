@@ -26,4 +26,5 @@ packages = ["broodlink", "broodlink.figures"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: end-to-end runs of the pipeline (about a minute each)"]
+markers = ["slow: tests that need the full run of the example with every figure (several minutes); left out by default, run with: pytest -m slow"]
+addopts = "-m 'not slow'"

@@ -275,7 +275,16 @@ def test_maturity_table_is_complete_and_machine_readable(capsys):
     lab = dict(zip(T.component, T.maturity))
     for f in ("exports/broodlink.fam", "exports/pedigree_parents.tsv", "exports/pedigree_links.tsv", "exports/covariates.tsv", "exports/components.tsv", "exports.pedigree", "exports.sex"):
         assert lab[f] == "[METHOD NOT YET CORRECT]", f
-    assert lab["families"] == "[TESTED]" and lab["haplotypes.scan"] == "[EXPERIMENTAL]"
+    assert lab["families"] == "[EXPERIMENTAL]" and lab["haplotypes.scan"] == "[EXPERIMENTAL]" and lab["nomination"] == "[TESTED]"
+    # author, 8 December: [METHOD NOT YET CORRECT] only on the pedigree inference and the sex attribution
+    assert set(T.component[T.maturity == "[METHOD NOT YET CORRECT]"]) == {"exports", "exports.pedigree", "exports.sex", "exports/broodlink.fam", "exports/pedigree_parents.tsv",
+                                                                         "exports/pedigree_links.tsv", "exports/covariates.tsv", "exports/components.tsv"}
+    assert lab["barcode.junction"] == lab["network.latent_parents"] == lab["exports.records"] == "[EXPERIMENTAL]"
+    note = dict(zip(T.component, T.note))
+    assert all("breeder reuse; parentage not confirmed" in note[k] for k in ("barcode.junction", "network.latent_parents"))
+    assert all("not used in the manuscript" in note[k] and "genetic only" in note[k] for k in ("exports.pedigree", "exports.sex", "exports/broodlink.fam", "exports/pedigree_parents.tsv"))
+    assert maturity.of_table("barcode", "barcode").startswith("maturity: [EXPERIMENTAL] breeder reuse") and maturity.of_table("families", "families") is None
+    assert not maturity.step_warnings("barcode") and not maturity.step_warnings("network")
     assert main(["maturity"]) == 0
     out = capsys.readouterr().out.strip().splitlines()
     assert out[0].split("\t") == ["component", "kind", "maturity", "note"] and len(out) == len(T) + 1
@@ -309,6 +318,30 @@ def test_caution_travels_with_the_pedigree_and_sex_files(named_run, capsys):
     assert list(M.columns) == ["component", "kind", "maturity", "note"] and (M.maturity == "[METHOD NOT YET CORRECT]").sum() >= 7
     rep = open(os.path.join(out, "run_report.md"), encoding="utf-8").read()
     assert "[METHOD NOT YET CORRECT]" in rep and "sex attribution" in rep and "parent assignment" in rep
+    # the junction rows of the barcode and the latent-parent labels carry the caution in their tables
+    for f in ("07_barcode/shared_parent_barcode.tsv", "05_network/latent_parents.tsv", "tables/T06_latent_parents.tsv", "tables/T10_barcode.tsv"):
+        head = [l for l in open(os.path.join(out, f), encoding="utf-8") if l.startswith("#")]
+        assert any("maturity: [EXPERIMENTAL] breeder reuse; parentage not confirmed" in l for l in head), f
+    assert "not used in the manuscript" in rep and "genetic only" in rep
+    # tags and records in the sample table are carried into the covariates (and used by no step)
+    S = pd.read_csv(os.path.join(DATA, "samples.tsv"), sep="\t", dtype=str)
+    S["tag"] = ["PIT" + x[-3:] for x in S.id]; S["sire"] = "unknown"; S["dam"] = ["D" + x[-1] for x in S.id]
+    smp = os.path.join(os.path.dirname(out), "samples_with_records.tsv"); S.to_csv(smp, sep="\t", index=False)
+    a3 = list(args); a3[a3.index("--samples") + 1] = smp
+    fam_before = open(os.path.join(d, "broodlink.fam"), encoding="utf-8").read()
+    main(["export", *a3, "--out", out])
+    C = read(out, "exports/covariates.tsv").set_index("fish_id")
+    assert C.record_tag["IND007"] == "PIT007" and C.record_dam["IND012"] == "D2" and (C.record_sire == "unknown").all()
+    assert open(os.path.join(d, "broodlink.fam"), encoding="utf-8").read() == fam_before
+    assert json.load(open(os.path.join(out, "02_families", "summary.json"), encoding="utf-8"))["maturity"] == "[EXPERIMENTAL]"
+    # the caution line of the .fam file can be left out (programs that do not skip comment lines)
+    cfg = os.path.join(os.path.dirname(out), "no_comment.yaml")
+    open(cfg, "w", encoding="utf-8").write(open(args[args.index("--config") + 1], encoding="utf-8").read() + "exports: {fam_comment_line: false}\n")
+    a2 = list(args); a2[a2.index("--config") + 1] = cfg
+    main(["export", *a2, "--out", out])
+    lines = open(os.path.join(d, "broodlink.fam"), encoding="utf-8").read().splitlines()
+    assert not any(l.startswith("#") for l in lines) and len(lines) == 80 and all(len(l.split(" ")) == 6 for l in lines)
+    assert "without the caution line" in read(out, "exports/EXPORT_MANIFEST.tsv").set_index("file").description["broodlink.fam"]
     # a warning is printed whenever the files are written
     capsys.readouterr()
     main(["export", *args, "--out", out])

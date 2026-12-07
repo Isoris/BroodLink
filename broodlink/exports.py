@@ -48,7 +48,8 @@ from . import __version__, families, maturity
 from .io import detail, log, write_tsv
 
 FOLDER = "exports"
-DEFAULTS = {"fam_parents": "none", "junction_model": "unresolved", "cc_min_family_size": None, "min_called_per_group": 3,
+RECORD_COLUMNS = ("tag", "sire", "dam", "father", "mother")        # optional columns of --samples carried into covariates.tsv as record_<column>
+DEFAULTS = {"fam_parents": "none", "fam_comment_line": True, "junction_model": "unresolved", "cc_min_family_size": None, "min_called_per_group": 3,
             "class_0_label": "class_0", "class_2_label": "class_2", "population_columns": ["population", "pop", "group"]}
 LONG_COLS = ["fish_id", "feature_id", "feature_level", "value", "value_type", "quality", "state", "reason", "estimator"]
 ANN_COLS = ["feature_id", "feature_level", "chrom", "start", "end", "length_bp", "inversion", "svtype", "source", "tier",
@@ -469,6 +470,10 @@ def covariates(run, CC, parents, c):
     D["population"] = [str(meta[pop_col].get(s, "not_supplied")) for s in fish] if pop_col else "not_supplied"
     for col in ("sex", "batch"):
         D[col] = [str(meta[col].get(s, "not_supplied")) for s in fish] if meta is not None and col in meta.columns else "not_supplied"
+    # tags and records of the hatchery, when the sample table holds them: carried as they are, used by no step
+    for col in RECORD_COLUMNS:
+        if meta is not None and col in meta.columns:
+            D[f"record_{col}"] = [str(meta[col].get(s, "not_supplied")) for s in fish]
     dp = getattr(run, "depth", None)
     if dp is not None and len(dp):
         d = dp.drop_duplicates("id").set_index(dp.drop_duplicates("id").id.astype(str))
@@ -518,10 +523,12 @@ def write_exports(run):
     FAM = fam_table(M, parents, sex, with_par)
     with open(os.path.join(d, "broodlink.fam"), "w", encoding="utf-8", newline="\n") as fh:
         # one comment line: the caution travels with the file. Programs that do not skip '#' lines need it removed (grep -v '^#').
-        fh.write(f"# {maturity.NOT_CORRECT} BroodLink {__version__}: parent columns (3, 4: " + ("placeholder parent IDs, exports.fam_parents: ids" if with_par else "0 for every fish, exports.fam_parents: none") +
-                 f") and sex (column 5). {maturity.of_export('broodlink.fam')[1]}\n")
+        if c["fam_comment_line"]:                              # exports.fam_comment_line: false leaves it out (programs that do not skip '#' lines, such as PLINK 1.9)
+            fh.write(f"# {maturity.NOT_CORRECT} BroodLink {__version__}: parent columns (3, 4: " + ("placeholder parent IDs, exports.fam_parents: ids" if with_par else "0 for every fish, exports.fam_parents: none") +
+                     f") and sex (column 5). {maturity.of_export('broodlink.fam')[1]}\n")
         FAM.to_csv(fh, sep=" ", header=False, index=False, lineterminator="\n")
-    add("broodlink.fam", len(FAM), "PLINK .fam with one comment line (starting with #) before the rows; no column header: FID (family, or S_<fish ID> for a fish in no family), IID (fish ID), two parent columns, sex (1 male, 2 female, 0 unknown), phenotype (-9 = missing). " +
+    add("broodlink.fam", len(FAM), ("PLINK .fam with one comment line (starting with #) before the rows (exports.fam_comment_line: false leaves it out); " if c["fam_comment_line"] else
+                                    f"PLINK .fam without the caution line (exports.fam_comment_line: false); the caution still applies: {maturity.NOT_CORRECT}; ") + "no column header: FID (family, or S_<fish ID> for a fish in no family), IID (fish ID), two parent columns, sex (1 male, 2 female, 0 unknown), phenotype (-9 = missing). " +
         ("Parent columns: the placeholder parent IDs of pedigree_parents.tsv (exports.fam_parents: ids). The parents are not rows of the file, so PLINK counts only the fish in no family as founders: add --nonfounders to frequency and Hardy-Weinberg commands. The two columns are slots, not sexes." if with_par else
          "Parent columns: 0 for every fish (exports.fam_parents: none), so that every fish is a founder for PLINK; the placeholder parent IDs are in pedigree_parents.tsv and in the parent_slot columns of covariates.tsv (exports.fam_parents: ids writes them here). A parent shared by two families cannot be seen by PLINK in any case, because PLINK looks for a parent inside the family ID (FID)."))
     put(P, "pedigree_parents.tsv", "Every placeholder parent ID (the parent_slot columns of covariates.tsv and components.tsv; the parent columns of broodlink.fam with exports.fam_parents: ids): kind, parental slot, families, offspring fish. All parents are unsampled and inferred from the families and the supported links; their sex is unknown.")
@@ -537,7 +544,7 @@ def write_exports(run):
                        "parent_slot_1": [parents[f][0] for f in sizes], "parent_slot_2": [parents[f][1] for f in sizes]})
     put(FT, "components.tsv", f"One row per family: pedigree component (cc: families joined by nominated links that were not rejected, between families of at least {c['cc_min_family_size']} fish; CC1 holds the most families, ties by the sorted family names compared as text), the network component of step 05 (N<number>: every kept link, any family size) and the two parent IDs.")
     put(COV, "covariates.tsv", "One row per fish of the analysis set: FID, family, family size, membership class, pedigree component (cc), network component, parent IDs, population"
-        + (f" (column '{pop_col}' of --samples)" if pop_col else " (not supplied: add a column population to --samples)") + ", sex, batch, depth, call rate per marker class, QC flags, membership of the unrelated subset.")
+        + (f" (column '{pop_col}' of --samples)" if pop_col else " (not supplied: add a column population to --samples)") + ", sex, batch, record_<column> (columns tag, sire, dam, father, mother of --samples when present: records carried as they are, [EXPERIMENTAL], used by no step), depth, call rate per marker class, QC flags, membership of the unrelated subset.")
     R = run.t.get("relatedness", {}).get("pairs")
     if R is not None and len(R):
         K = kinship_matrix(R, fish)

@@ -36,6 +36,17 @@ def summary(out, folder):
         return json.load(fh)
 
 
+SLOW_FIXTURES = ("full_run", "run_no_snps_with_figures")      # the README command with every figure, and the figure run without SNPs
+
+
+def pytest_collection_modifyitems(config, items):
+    """A test that needs a run with all figures is marked slow: left out of the default suite
+    (pyproject: -m 'not slow'), run with `pytest -m slow`; everything: `pytest -m "slow or not slow"`."""
+    for item in items:
+        if any(f in getattr(item, "fixturenames", ()) for f in SLOW_FIXTURES):
+            item.add_marker(pytest.mark.slow)
+
+
 @pytest.fixture(scope="session")
 def truth():
     T = pd.read_csv(os.path.join(DATA, "truth", "truth_families.tsv"), sep="\t", dtype=str).fillna("")
