@@ -568,11 +568,12 @@ def run_step(run):
     if msg:
         run.note(msg)
     names = [x for x in W.columns if x != "individual"]
-    iv = pd.DataFrame([{"interval": n, "chrom": p[0], "start": p[1], "end": p[2]} for n in names for p in [parse_interval(n)] if p is not None and p[2] > 0])
+    co = run.interval_coords() if hasattr(run, "interval_coords") else {}      # coordinates from the tables of step 06 / --inversions, then from the name
+    iv = pd.DataFrame([{"interval": n, "chrom": p[0], "start": p[1], "end": p[2]} for n in names for p in [co.get(n) or parse_interval(n)] if p is not None and p[2] > 0])
     A = W.individual.astype(str).tolist()
     geno = {n: W[n].to_numpy(np.int8) for n in names}
     if not len(iv):
-        return {}, summ, ("no", "", "skipped", "the structural-haplotype genotypes carry no interval coordinates (names of the form chrom:start-end are needed to find the deletions inside)")
+        return {}, summ, ("no", "", "skipped", "the structural-haplotype genotypes carry no interval coordinates (give the intervals with --inversions, or name them chrom:start-end, to find the deletions inside)")
     tags = run.t.get("haplotypes", {}).get("tags")
     S = screen(iv, geno, A, dels, cfg, tags[tags.svtype == "DEL"] if tags is not None and len(tags) else None)
     picks = read_picks(run.a.pcr_picks) if getattr(run.a, "pcr_picks", None) else None

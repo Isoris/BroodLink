@@ -1,4 +1,4 @@
-"""Command line: `broodlink run ...`, one subcommand per step, `report`, `sweep`, `benchmark`."""
+"""Command line: `broodlink run ...`, one subcommand per step, `report`, `export`, `sweep`, `benchmark`."""
 from __future__ import annotations
 import argparse
 import sys
@@ -55,6 +55,7 @@ def build_parser():
     for name, step in STEP_CMD.items():
         add_inputs(sub.add_parser(name, help=f"re-run step {FOLDER[step]} alone (earlier steps are read from --out; later steps are not re-run)"))
     add_inputs(sub.add_parser("report", help="rebuild figures, tables, tracks and reports from the tables in --out"))
+    add_inputs(sub.add_parser("export", help="rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out"))
     sp = sub.add_parser("sweep", help="parameter sweeps with a discriminator for every setting (synthetic data by default)")
     sp.add_argument("--data", default="tests/data", help="folder made by tests/data/simulate_pedigree.py")
     sp.add_argument("--out", default="sweep_out")
@@ -96,6 +97,13 @@ def main(argv=None):
         run.execute()
     elif a.cmd == "report":
         run.execute(compute=[])
+    elif a.cmd == "export":
+        run.execute(compute=[])
+        from .exports import write_exports
+        made = write_exports(run)
+        from .io import log
+        log(f"done: {len(made)} files in {run.out}/exports" if made else "nothing to export: step 02_families has not been run in --out")
+        return 0
     else:
         run.execute(compute=[STEP_CMD[a.cmd]])
         run.note(f"only step {FOLDER[STEP_CMD[a.cmd]]} was re-run; later steps were read from their existing tables and may be out of date")

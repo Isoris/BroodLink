@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from conftest import DATA, FULL, ROOT, read, summary
+from broodlink import __version__
 from broodlink.cli import main
 
 pytestmark = pytest.mark.slow
@@ -343,7 +344,7 @@ def test_every_table_has_the_header(full_run):
         for f in files:
             if f.endswith(".tsv"):
                 head = open(os.path.join(root, f), encoding="utf-8").read(1500)
-                assert head.startswith("# BroodLink 0.2.0 | config "), f
+                assert head.startswith(f"# BroodLink {__version__} | config "), f
                 assert "Families are relatedness-based groups, not pedigree records." in head, f
                 assert "analysis set: 80 individuals" in head and "marker classes:" in head, f
                 n += 1
@@ -467,6 +468,7 @@ def test_bisnp_uses_ngsrelate_fast_when_installed(tmp_path, quick_cfg):
     assert s["mode"] == "given" and "NGSrelate run by BroodLink" in s["source"], s["source"]
     R = read(out, "01_relatedness/relatedness_pairs.tsv")
     assert R.k2.notna().all()
+    assert (R.id1 < R.id2).all() and not R.duplicated(["id1", "id2"]).any()      # same form as a supplied table
     f = summary(out, "02_families")["summary"]
     assert f["n_families"] == 15 and f["has_k2"]
     rep = open(os.path.join(out, "run_report.md"), encoding="utf-8").read()

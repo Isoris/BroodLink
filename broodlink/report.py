@@ -417,6 +417,8 @@ def write_all(run, figures=True):
     from .tracks import write_tracks
     write_tracks(run)
     detail("tracks/ (GFF3 + BED)")
+    from .exports import write_exports
+    write_exports(run)
     man = None
     if figures:
         from .figures import make_figures
@@ -427,5 +429,5 @@ def write_all(run, figures=True):
         fh.write(methods_text(run))
     from .config import dump_config
     dump_config(run.cfg, os.path.join(out, "config_used.yaml"))
-    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/)")
+    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/)")
     log(f"start with {os.path.join(out, 'run_report.md')}")

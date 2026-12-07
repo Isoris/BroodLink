@@ -29,7 +29,7 @@ DEFAULTS = {
         "ngsrelate_threads": None,                 # None = all cores
         "ngsrelate_sites_per_gb": 100000,          # sites kept per Gb along each chromosome before a standard NGSrelate (0 = all sites); new in BroodLink
         "ngsrelate_fast_sites_per_gb": 100000,     # -D of ngsRelate-fast (its default; 0 = no downsampling)
-        "method": "auto",                          # auto | ml | grm (auto: ml, the likelihood estimator; new in BroodLink)
+        "method": "auto",                          # reserved, not read by any step: the likelihood estimator below (relatedness.ml_relatedness) is not wired and not tested
         "ml": {
             "max_sites": 50000,                    # evenly spaced sites kept for the estimator (run time grows with it)
             "maf_min": 0.05,
@@ -127,6 +127,14 @@ DEFAULTS = {
         "in_silico": {"run": True, "max_mismatches": 2, "product_min": 60, "product_max": 6000, "locus_window_bp": 2500},
         "gels_per_page": 9,                        # simulated gels per page (the published sheets held 18 and 17; half of that)
         "ladder_bp": [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000, 3000, 4000],
+    },
+    # folder exports/: tables for association, QTL and breeding programs (new in BroodLink 0.3)
+    "exports": {
+        "junction_model": "unresolved",            # a family on two or more supported links: unresolved = those links are left out of the .fam file | same = one parent shared by the family and all its partners (the assumption of the barcode step; candidate, not tested)
+        "cc_min_family_size": None,                # pedigree components (CC): links between families of at least this size; None = network.figure_min_family_size
+        "min_called_per_group": 3,                 # fish with a genotype needed in a group before a feature is called fixed or segregating there
+        "class_0_label": "class_0", "class_2_label": "class_2",   # names of the two homokaryotype classes in the exports (for example STD and INV when the supplied genotypes are coded that way)
+        "population_columns": ["population", "pop", "group"],     # column of --samples read as the population, first one found
     },
     "figures": {
         "dpi": 450,                                # raster resolution of the PNG files

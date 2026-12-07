@@ -203,6 +203,10 @@ def try_ngsrelate(beagle_files, n_ind, sample_names, cfg, override=None, freqs=N
             tail = " | ".join((r.stderr or "").strip().splitlines()[-3:])
             return None, f"{os.path.basename(exe)} failed (exit {r.returncode}: {tail}); falling back to the GRM"
         R, _ = read_relatedness_file(out, list(sample_names))
+        # same form as a supplied table (io.read_relatedness): id1 < id2 as text, no self pair, one row per pair
+        a = np.where(R.id1 < R.id2, R.id1, R.id2); b = np.where(R.id1 < R.id2, R.id2, R.id1)
+        R["id1"], R["id2"] = a, b
+        R = R[R.id1 != R.id2].drop_duplicates(["id1", "id2"]).reset_index(drop=True)
         shown = " ".join(os.path.basename(x) if (os.path.sep in x or "/" in x) else x for x in cmd)
         return R, f"{os.path.basename(exe)} ({how}" + (f"; -D {dval:,} sites per Gb, thinned by the binary" if fast and dval else "") + f"): {shown}"
     except Exception as exc:

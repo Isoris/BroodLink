@@ -241,6 +241,16 @@ pcr:
   - 2000
   - 3000
   - 4000
+exports:
+  junction_model: unresolved
+  cc_min_family_size: null
+  min_called_per_group: 3
+  class_0_label: class_0
+  class_2_label: class_2
+  population_columns:
+  - population
+  - pop
+  - group
 figures:
   dpi: 450
   individual_noun: individuals

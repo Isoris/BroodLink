@@ -719,6 +719,35 @@ class Run:
                         ("scan: SNP part reimplemented from Methods, candidates not validated" if scan_on else "scan not run"))
         self.finish("haplotypes", summ, t0)
 
+    def interval_coords(self):
+        """{interval name: (chrom, start, end)} of every structural-haplotype interval whose
+        coordinates are known: the table of step 06, the --inversions BED, then a name of the
+        form chrom:start-end. An interval may carry any name (for example A15): its coordinates
+        are not read from the name when a table holds them."""
+        out = {}
+        S = self.t.get("haplotypes", {}).get("summary")
+        frames = [S] if S is not None and len(S) and {"interval", "chrom", "start", "end"} <= set(S.columns) else []
+        if getattr(self, "intervals", None) is not None:
+            frames.append(self.intervals)
+        for F in frames:
+            for n, c, s, e in zip(F.interval.astype(str), F.chrom.astype(str), F.start, F.end):
+                try:
+                    s, e = int(s), int(e)
+                except (TypeError, ValueError):
+                    continue
+                if e > 0 and n not in out:
+                    out[n] = (c, s, e)
+        W = self.t.get("haplotypes", {}).get("genotypes")
+        names = [c for c in W.columns if c != "individual"] if W is not None else []
+        if getattr(self, "hap_given", None) is not None:
+            names += [str(x) for x in self.hap_given.ids]
+        for x in names:
+            if x not in out:
+                m = re.match(r"(?:scan_)?(.+):(\d+)-(\d+)$", str(x))
+                if m and int(m.group(3)) > 0:
+                    out[x] = (m.group(1), int(m.group(2)), int(m.group(3)))
+        return out
+
     def hap_set(self):
         W = self.t.get("haplotypes", {}).get("genotypes")
         if W is None or W.shape[1] < 2:
@@ -726,9 +755,10 @@ class Run:
         names = [c for c in W.columns if c != "individual"]
         G = W[names].to_numpy(np.int8).T
         chrom, pos, end = [], [], []
+        co = self.interval_coords()
         for x in names:
-            m = re.match(r"(?:scan_)?(.+):(\d+)-(\d+)$", x)
-            chrom.append(m.group(1) if m else "NA"); pos.append(int(m.group(2)) if m else 0); end.append(int(m.group(3)) if m else 0)
+            c = co.get(x)
+            chrom.append(c[0] if c else "NA"); pos.append(c[1] if c else 0); end.append(c[2] if c else 0)
         ms = MarkerSet("HAPLOTYPE (structural haplotypes)", "HAPLOTYPE", "haplotypes", "structural_haplotype_genotypes.tsv", W.individual.astype(str).tolist(),
                        np.array(chrom), np.array(pos, np.int64), np.array(end, np.int64), np.array(names), G)
         II = self.t["haplotypes"]["interval_info"]

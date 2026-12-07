@@ -65,10 +65,10 @@ def interval_numbers(names):
     """Number of each interval in genome order (chromosome by its number, then start): {name: 1..n}."""
     def key(x):
         m = re.match(r"(?:scan_)?(.+):(\d+)-(\d+)$", str(x))
-        if not m:
-            return (2, 0, str(x), 0)
+        if not m:                                             # a name without coordinates (for example A15): natural order of the names
+            return (2, 0, "", 0, [(0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.split(r"(\d+)", str(x)) if t != ""])
         d = re.findall(r"\d+", m.group(1))
-        return (0 if d else 1, int(d[-1]) if d else 0, m.group(1), int(m.group(2)))
+        return (0 if d else 1, int(d[-1]) if d else 0, m.group(1), int(m.group(2)), [])
     return {n: i + 1 for i, n in enumerate(sorted(dict.fromkeys(names), key=key))}
 
 
