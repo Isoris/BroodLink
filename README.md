@@ -16,7 +16,8 @@ example cohort shipped with the code is in the [gallery](#figures-synthetic-data
 of 15 families, keeps 7 of 7 true links and 0 false ones (5 reach "supported"), and calls 17
 of 28 shared-parent genotypes, 17 of them correctly.*
 
-Author: Quentin Andres. Version 0.2.0. Licence: MIT.
+Author: Quentin Andres. Published version 0.2.0; this branch is the development version 0.3.0.dev0
+([CHANGELOG.md](CHANGELOG.md)). Licence: MIT.
 
 BroodLink is a Python command-line pipeline for cohorts such as hatchery broodstock: a few
 hundred individuals, many of them siblings, sequenced at low coverage, with no pedigree
@@ -123,7 +124,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (55 tests, about ten minutes; the unit
+Run the tests with `pip install pytest && pytest` (65 tests, about eleven minutes; the unit
 tests alone, `pytest tests/test_units.py`, take under a minute).
 
 ## Does it work?
@@ -178,6 +179,7 @@ broodlink_out/
   10_pcr_markers/ (screened deletions, primer pairs, one table per interval, primer order list)
   tables/ (TSV + one XLSX with a definitions sheet)   tracks/ (GFF3, BED)
   figures/ (PNG 450 dpi + PDF, MANIFEST.tsv, LEDGER.tsv = every number printed in a panel and its source table)
+  exports/ (PLINK .fam, covariates, kinship matrices, karyotype VCF, long feature table, frequencies per group)
 ```
 
 Every folder has a `README.txt` describing its files and columns. Every table starts with
@@ -186,6 +188,24 @@ span, and the sentence "Families are relatedness-based groups, not pedigree reco
 The kinship matrix (GRM) of every marker class is written to
 `09_cross_marker_concordance/kinship_grm.npz`, with the order of individuals in
 `kinship_grm_individuals.tsv`.
+
+## Exports for association, QTL and breeding programs
+
+In the development version (0.3.0.dev0, not in the published 0.2.0) every run also writes the
+folder `exports/`; `broodlink export` rewrites it alone.
+
+| File | Content |
+|---|---|
+| `broodlink.fam`, `pedigree_parents.tsv`, `pedigree_links.tsv` | PLINK `.fam` with family and parent IDs (parents are unsampled, inferred individuals; the two parent columns are slots, not sexes) |
+| `covariates.tsv`, `components.tsv` | per individual: family, pedigree component (`CC1`, ...), population, sex, batch, depth, call rates, QC flags |
+| `kinship_theta_matrix.tsv`, `grm_<class>.grm.gz` + `.grm.id` | kinship of the relatedness step (square matrix) and the GRM of each marker class (GCTA text format) |
+| `inversion_karyotypes.vcf`, `arrangement_tag_variants.vcf` | karyotype of every individual at every structural-haplotype interval, and the tag deletions / duplications, as genotypes |
+| `features_long.tsv`, `feature_annotation.tsv` | one row per individual and feature with value, state (`CALLED`, `LOW_SIGNAL`, `NOT_TESTABLE`) and reason; coordinates 0-based, half-open |
+| `frequencies_by_group.tsv`, `fixed_differences.tsv` | frequency and fixed state of every karyotype and tag variant per cohort, population, pedigree component and family |
+
+A missing value is never written as 0, and a value is a dosage of an allele, not a copy
+number. Identifiers, coordinates and every column: [docs/INTERFACE.md](docs/INTERFACE.md).
+How to use the files: [MANUAL.md](MANUAL.md), section 6.
 
 ## Capabilities
 
@@ -371,6 +391,9 @@ size below 4 lets more pairs reach "supported". No default was tuned on these re
 
 ## Documentation
 
+- [SPEC.md](SPEC.md): what each step computes, states and limits ([PDF](docs/SPEC.pdf)).
+- [MANUAL.md](MANUAL.md): install, run, read the results, use the exports ([PDF](docs/MANUAL.pdf)).
+- [docs/INTERFACE.md](docs/INTERFACE.md): inputs, outputs, identifiers, coordinates and the exports.
 - [docs/EXTRACTED_METHOD.md](docs/EXTRACTED_METHOD.md): where every step, threshold and null
   model comes from in the original scripts, and what was not found.
 - [docs/REPRODUCTION.md](docs/REPRODUCTION.md): the original numbers, reproduced / differs /

@@ -1,0 +1,174 @@
+# BroodLink manual
+
+How to install BroodLink, run it, read its results and pass them to other programs.
+The method is in [SPEC.md](SPEC.md); file formats and identifiers are in
+[docs/INTERFACE.md](docs/INTERFACE.md).
+
+## 1. Install
+
+Python 3.10 or later.
+
+```bash
+git clone https://github.com/Isoris/BroodLink.git
+cd BroodLink
+mamba env create -f environment.yml && mamba activate broodlink    # with NGSrelate and Primer3
+# or
+python -m venv venv && source venv/bin/activate && pip install ".[primers]"
+```
+
+`pip install .` alone also works: the PCR-marker step then uses its built-in primer routine
+and relatedness comes from a table you supply (or from a GRM).
+
+## 2. First run, on the example data
+
+```bash
+broodlink run --beagle tests/data/snps.beagle.gz --gt tests/data/sv.vcf.gz --out broodlink_out
+```
+
+About half a minute for the steps and three minutes for the figures (`--no-figures` skips
+them; `broodlink report` draws them later). Then open `broodlink_out/run_report.md`.
+
+## 3. Your own cohort
+
+Give whichever inputs you have:
+
+```bash
+broodlink run \
+    --relatedness cohort.res \            # NGSrelate, KING or a TSV (id1, id2, theta, k0, k1, k2)
+    --gt deletions.vcf.gz --gt duplications.vcf.gz \
+    --bisnp snps.beagle.gz \              # optional
+    --inversions intervals.bed \          # chrom, start, end, name
+    --haplotypes karyotypes.tsv \         # optional: genotypes 0 / 1 / 2 you already have
+    --samples samples.tsv \               # id, sex, batch, population
+    --families families.tsv \             # optional: keep family labels of an earlier run
+    --config my_config.yaml --out my_run
+```
+
+Points that matter:
+
+- **Fish IDs** must be the same text in every input. A file whose names match nothing stops
+  the run with the unmatched names.
+- **`--samples`** defines the fish and their order. Add the columns `sex` and `population`
+  if you want them in the exports. NGSrelate tables that hold row numbers (`a`, `b`) take
+  their names from this file.
+- **Interval names** are free: `A1`, `inv_LG08_1`, or nothing (then `chrom:start-end`). Use
+  the same names in the BED and in the `--haplotypes` table.
+- **Family labels.** BroodLink names families by size (`F1` = largest). To keep the labels
+  of an earlier run, pass its `02_families/family_membership.tsv` with `--families`.
+- **Removing samples.** QC only flags. List the samples to remove under
+  `samples: {exclude_confirmed: [...]}` in the configuration, or use `--auto-exclude`.
+- **Configuration.** Copy [config.yaml](config.yaml), change what you need, pass it with
+  `--config`; keys you leave out keep their defaults.
+
+What runs with which inputs:
+
+| Inputs | Result |
+|---|---|
+| relatedness table + genotypes | every step; the mode the method was developed in |
+| relatedness table alone | families, nomination, network; links "nominated, not audited" |
+| `--bisnp` alone | NGSrelate when installed, else a GRM; links cannot reach "supported" without an SV class |
+| `--gt` alone | GRM; markers split by chromosome into a nomination half and an audit half; links "single-input, provisional" |
+| + `--inversions` or `--haplotypes` | karyotypes, tag variants, barcode, PCR markers |
+
+## 4. Commands
+
+| Command | What it does |
+|---|---|
+| `broodlink run` | every step, then tables, figures, tracks, reports, exports |
+| `broodlink qc`, `relatedness`, `families`, `nominate`, `audit`, `network`, `haplotypes`, `barcode`, `family-effect`, `concordance`, `pcr-markers` | one step again; earlier steps are read from `--out`, later steps are not re-run |
+| `broodlink report` | tables, figures, tracks, reports and exports again from the tables in `--out` |
+| `broodlink export` | the folder `exports/` again, nothing else |
+| `broodlink sweep`, `broodlink benchmark` | parameter sweeps and a small benchmark on the simulated data |
+
+Give the same input options to a later command as to the run. Useful options: `--seed`,
+`--permutations N` (quick tests), `--no-figures`, `--quiet`, `--no-inversion-scan`.
+
+## 5. Reading the results
+
+Start with `run_report.md`: inputs detected, notes and warnings, headline numbers, and a
+capability table that says for each step whether it ran in a benchmarked mode.
+
+| Question | File |
+|---|---|
+| Which fish are in which family? | `02_families/family_membership.tsv` |
+| How closed is each family? | `02_families/families.tsv` (`closure`, `status`) |
+| Which families may share a parent, and how far was each link checked? | `05_network/network_links.tsv` (`status`) |
+| Which families form a pedigree component? | `exports/components.tsv`, `exports/covariates.tsv` (`cc`) |
+| Karyotype of each fish at each interval | `06_structural_haplotypes/structural_haplotype_genotypes.tsv` |
+| Which deletions and duplications tag an arrangement? | `06_structural_haplotypes/arrangement_tag_variants.tsv` |
+| Genotype of a shared parent at each interval | `07_barcode/shared_parent_barcode.tsv` |
+| Primer pairs | `10_pcr_markers/pcr_primers.tsv`, `pcr_primer_order_list.tsv` |
+| Every headline number with its definition | `statistics.tsv` |
+
+How to read a link: "nominated" is screening only. "Supported" = not excluded by Gate 1 and
+above the median sharing of the compatible pairs in at least one SV class; about half of the
+compatible pairs pass by construction. A half-sib link cannot be told from other
+second-degree relationships between two families.
+
+How to read a barcode: `call` is given at posterior >= 0.90, otherwise `unresolved`. A
+junction row (`J_<family>`) assumes the same parent on every supported link of that family;
+it is a candidate.
+
+## 6. Using the results in association, QTL and breeding programs
+
+The folder `exports/` is written by every run (section 5 of
+[docs/INTERFACE.md](docs/INTERFACE.md) lists every column).
+
+Family structure and covariates:
+
+```bash
+# PLINK 2 reads the karyotypes as genotypes
+plink2 --vcf my_run/exports/inversion_karyotypes.vcf --allow-extra-chr --make-pgen --out karyotypes
+
+# GCTA reads the GRM of a marker class (files grm_DEL.grm.gz and grm_DEL.grm.id)
+gcta64 --grm-gz my_run/exports/grm_DEL --reml --pheno pheno.txt --out trait
+```
+
+These two commands show where the files go; they are not part of the test suite (no PLINK or
+GCTA binary is used by the tests, which check the files by reading them back). Family, parent
+and sex columns for PLINK are in `broodlink.fam` (the six columns of a PLINK `.fam` file, one
+row per fish).
+
+- `covariates.tsv`: one row per fish (family, pedigree component, population, sex, batch,
+  depth, call rates). Use `family` or `cc` as a random or fixed effect; `in_unrelated_subset`
+  marks a set without first-degree pairs.
+- `kinship_theta_matrix.tsv`: the kinship of the relatedness step, in the order of
+  `covariates.tsv`. Multiply by 2 for a relationship matrix on the GRM scale.
+- `features_long.tsv` + `feature_annotation.tsv`: every karyotype and every tag-variant
+  genotype per fish, with a state. Filter on `state == "CALLED"`; a missing value is empty,
+  never 0.
+- `frequencies_by_group.tsv`, `fixed_differences.tsv`: frequency and fixed state of every
+  karyotype and tag variant per family, pedigree component and population. "Fixed" refers to
+  the sampled fish of a group.
+
+Pedigree in `broodlink.fam`: the parents are unsampled, inferred individuals and the two
+parent columns are slots, not sexes. Supported links at a junction family are left out by
+default (`pedigree_links.tsv` says why); set `exports: {junction_model: same}` to write one
+parent shared by the junction family and all its partners.
+
+To print STD / INV instead of class 0 / class 2 (when your `--haplotypes` table is coded
+that way): `exports: {class_0_label: STD, class_2_label: INV}`.
+
+## 7. Messages you may meet
+
+| Message | Meaning |
+|---|---|
+| `sample names of ... cannot be matched` | the fish IDs of that input match no other input; check prefixes and case |
+| `--bisnp is assumed to be the source of the supplied relatedness and is kept out of the audit` | the audit uses only markers independent of the nomination |
+| `relatedness comes from a GRM of hard-called genotypes` | no NGSrelate binary was found; families rest on kinship alone |
+| `scan not run` / `candidate, detected automatically, not validated` | intervals found by the scan are leads, not validated intervals |
+| `no sequence to design primers on` | the SV VCF has no `CONSENSUS` field and no `--reference` was given |
+| `the structural-haplotype genotypes carry no interval coordinates` | give the intervals with `--inversions` |
+
+## 8. Tests
+
+```bash
+pip install pytest && pytest                 # 65 tests, about eleven minutes
+pytest tests/test_units.py                   # under a minute
+pytest tests/test_exports.py                 # exports and named intervals, about two minutes
+```
+
+## 9. Citation
+
+Andres Q. (2026) BroodLink, version 0.2.0. Zenodo. https://doi.org/10.5281/zenodo.24249045.
+The exports and the changes of this branch are not part of version 0.2.0.

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0.dev0 (unreleased; branch review-2026-12-08)
+
+Review of 8 December 2026 against the use of BroodLink in the hatchery manuscript.
+
+New
+
+- Folder `exports/` and the command `broodlink export` (module `broodlink/exports.py`, config
+  section `exports`): PLINK `.fam` with family and parent IDs, `pedigree_parents.tsv`,
+  `pedigree_links.tsv`, `covariates.tsv`, `components.tsv` (pedigree components `CC<number>`),
+  `kinship_theta_matrix.tsv`, the GRM of each marker class in the text format of GCTA,
+  `inversion_karyotypes.vcf`, `arrangement_tag_variants.vcf`, `features_long.tsv`,
+  `feature_annotation.tsv`, `frequencies_by_group.tsv`, `fixed_differences.tsv`. A missing
+  value carries a state and a reason and is never 0.
+- `SPEC.md`, `MANUAL.md` (PDF copies in `docs/`) and `docs/INTERFACE.md` (inputs, outputs,
+  identifiers, coordinates and their base, exports).
+
+Fixed
+
+- An interval that carries a name (for example `A15` in column 4 of the `--inversions` BED)
+  keeps its coordinates in every step. Before, the PCR-marker step and the gene table of the
+  barcode intervals read the coordinates from the interval name and needed names of the form
+  `chrom:start-end`; with any other name the PCR-marker step was skipped and the gene table
+  was empty.
+- Relatedness computed by an NGSrelate binary called by BroodLink is put in the same form as a
+  supplied table (`id1 < id2` as text, no self pair, one row per pair).
+- The comment of `relatedness.method` said that `auto` uses the likelihood estimator of
+  BroodLink; no step reads that key (the estimator is still not wired and not tested).
+
+Unchanged: every step result. The example outputs in `example/expected` are returned as before.
+
 ## 0.2.0 (2026-11-15)
 
 Relatedness from genotype likelihoods: with `--bisnp` and no `--relatedness`, BroodLink runs
