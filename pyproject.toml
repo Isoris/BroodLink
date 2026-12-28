@@ -24,6 +24,9 @@ broodlink = "broodlink.cli:main"
 [tool.setuptools]
 packages = ["broodlink", "broodlink.figures"]
 
+[tool.setuptools.package-data]
+broodlink = ["plan_page.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: tests that need the full run of the example with every figure (several minutes); left out by default, run with: pytest -m slow"]

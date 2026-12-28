@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crossing plan</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--soft:#f5f6f7;--line:#dcdfe3;--ink:#191919;--ink2:#5c6066;--s1:#257de0;--s2:#f47230;--grey:#c3c7cc;--c0:#cce3fd;--c1:#0e3d7e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--soft:#232425;--line:#3a3c3e;--ink:#efefef;--ink2:#a5a8ab;--s1:#338ced;--s2:#e76624;--grey:#55585b;--c0:#12325c;--c1:#b6d5f8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 80px}h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:20px;margin:44px 0 6px}p{margin:6px 0 12px;max-width:72ch}
+.sub{color:var(--ink2)}.warn{border:1px solid var(--s2);border-radius:8px;padding:10px 14px;margin:12px 0;max-width:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}button,select,input{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.tw{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:7px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--soft);font-weight:600;cursor:pointer}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.w{white-space:normal}td.seq{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.big{font-weight:600}canvas{display:block;width:100%;touch-action:none}.fig{position:relative}#tip{position:fixed;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:14px;box-shadow:0 4px 16px #0003;display:none;z-index:9}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--ink2);margin:6px 0}.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}.ramp{display:inline-block;width:110px;height:11px;border-radius:3px;background:linear-gradient(90deg,var(--c0),var(--c1));margin:0 6px;vertical-align:-1px}
+@media print{button,select,input,.nop{display:none}.tw{max-height:none;overflow:visible}}
+</style></head><body><main>
+<h1 id="ti"></h1><p class="sub" id="lead"></p><div id="alerts"></div>
+
+<h2>1. Cross this fish with this fish</h2>
+<p>Each row is one cross. Relatives are never paired. Pick what matters most to you:</p>
+<div class="row" id="goals"></div><p id="gain"></p>
+<div class="tw"><table id="t1"></table></div>
+
+<h2>2. Best partners for one fish</h2>
+<p>Use this when a planned fish is not ready to spawn.</p>
+<div class="row"><label>Fish <input id="pick" list="fl" autocomplete="off"></label><datalist id="fl"></datalist></div>
+<div class="tw"><table id="t2"></table></div><p id="no" class="sub"></p>
+
+<h2>3. The landscape of all crosses</h2>
+<p id="lt"></p><div class="key" id="k3"></div><div class="fig"><canvas id="sc" height="420" role="img" aria-label="Inversion mix against heterozygosity of every possible cross"></canvas></div>
+<div id="hm"><p style="margin-top:26px">Every fish against every fish, families side by side. Empty cells: do not cross.</p><div class="key" id="k4"></div><div class="fig"><canvas id="mx" role="img" aria-label="Score of every pair of fish"></canvas></div></div>
+
+<h2>4. Inversions in your fish</h2>
+<p id="it"></p><div class="tw"><table id="t4"></table></div>
+
+<div id="ps"><h2>5. PCR primers to order</h2><p>One reaction per fish and marker. The band size shows which type of the inversion the fish carries; two bands mean one copy of each. The primers were designed by computer: test them first on a few fish of known type.</p><div class="tw"><table id="t5"></table></div></div>
+
+<h2>What this plan cannot tell you</h2>
+<ul class="sub" id="lim"></ul><p class="sub nop" id="files"></p>
+</main><div id="tip"></div>
+<script>
+const D=/*DATA*/null,$=q=>document.getElementById(q),pc=x=>x==null?"–":(100*x).toFixed(0)+" %",p1=x=>x==null?"–":(100*x).toFixed(1)+" %",esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const HET=D.measured?"heterozygosity":"heterozygosity against unrelated parents",css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let goal=D.crosses.both?"both":Object.keys(D.crosses)[0];const nF=D.fish.length,ix=Object.fromEntries(D.fish.map((f,k)=>[f,k]));
+const nm=f=>esc(f)+(D.sex?({M:" ♂",F:" ♀"}[D.sex[ix[f]]]||""):"");
+document.title=D.title;$("ti").textContent=D.title;
+$("lead").textContent=`${nF} fish, ${D.inv.length} inversions`+(goal?`, ${D.crosses[goal].length} suggested crosses.`:".")+" An inversion is a flipped piece of chromosome that is passed on as one block and comes in two types.";
+$("alerts").innerHTML=D.notes.map(n=>`<p class="warn">${esc(n)}</p>`).join("");
+function table(el,cols,rows){let dir=1,last=-1;const draw=()=>{el.innerHTML="<thead><tr>"+cols.map(c=>`<th class="${c[1]}">${c[0]}</th>`).join("")+"</tr></thead><tbody>"+rows.map(r=>"<tr>"+r.map((v,k)=>`<td class="${cols[k][1]}">${v.h??v}</td>`).join("")+"</tr>").join("")+"</tbody>";
+[...el.querySelectorAll("th")].forEach((h,k)=>h.onclick=()=>{dir=last===k?-dir:1;last=k;rows.sort((a,b)=>{const x=a[k].v??a[k],y=b[k].v??b[k];return(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*dir});draw()})};draw()}
+const N=(x,f)=>({h:f(x),v:x==null?-1:x});
+function one(){if(!goal){$("t1").innerHTML="<tbody><tr><td>No cross can be suggested. See the notes above.</td></tr></tbody>";return}
+const c=D.crosses[goal];$("goals").innerHTML="";for(const g in D.goals)if(D.crosses[g]){const b=document.createElement("button");b.textContent=D.goals[g];b.setAttribute("aria-pressed",g===goal);b.onclick=()=>{goal=g;one();scat()};$("goals").append(b)}
+const s=D.summary.find(r=>r[0]===goal),a=D.summary.find(r=>r[0]==="average allowed cross");
+$("gain").innerHTML=`On average, an offspring of this plan is expected to carry both types at <b>${pc(s[3])}</b> of the inversions (${pc(a[3])} if you pair unrelated fish at random)`+(s[4]==null?".":` and to be heterozygous at <b>${p1(s[4])}</b> of the genotyped sites (${p1(a[4])} at random)`.replace("to be heterozygous at",D.measured?"to be heterozygous at":"to keep").replace("of the genotyped sites",D.measured?"of the genotyped sites":"of the heterozygosity of an unrelated cross")+".");
+table($("t1"),[["Cross","n"],["Fish","big"],["with","big"],["Inversions with both types","n"],[D.measured?"Heterozygosity":"Heterozygosity kept","n"],["Inbreeding of the offspring","n"]],c.map((r,k)=>[k+1,{h:nm(r[0]),v:r[0]},{h:nm(r[1]),v:r[1]},{h:`${pc(r[2])} <span class="sub">of ${r[3]}</span>`,v:r[2]},N(r[4],p1),r[5]==null?{h:"not known",v:9}:N(r[5],p1)]))}
+$("fl").innerHTML=D.fish.map(f=>`<option value="${esc(f)}">`).join("");$("pick").value=goal&&D.crosses[goal][0]?D.crosses[goal][0][0]:D.fish[0];
+function two(){const f=$("pick").value,r=D.partners.filter(x=>x[0]===f);table($("t2"),[["Partner","big"],["Inversions with both types","n"],[D.measured?"Heterozygosity":"Heterozygosity kept","n"],["Inbreeding of the offspring","n"]],r.map(x=>[{h:nm(x[1]),v:x[1]},N(x[2],pc),N(x[3],p1),x[4]==null?{h:"not known",v:9}:N(x[4],p1)]));
+const k=ix[f];if(k===undefined){$("no").textContent="No fish with this name.";return}const bad=D.pairs.filter(p=>(p[0]===k||p[1]===k)&&(p[6]===2||p[6]===3)).map(p=>D.fish[p[0]===k?p[1]:p[0]]);
+$("no").textContent=!r.length?"This fish has no allowed partner.":D.all?(bad.length?`Do not cross it with its relatives: ${bad.join(", ")}.`:"No relative among these fish."):""}
+$("pick").oninput=two;
+// landscape
+const tip=$("tip"),show=(e,h)=>{tip.innerHTML=h;tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.min(e.clientX+14,innerWidth-w-8)+"px";tip.style.top=e.clientY+14+"px"},hide=()=>tip.style.display="none";
+const txt=p=>`<b>${nm(D.fish[p[0]])} × ${nm(D.fish[p[1]])}</b><br>inversions with both types: ${pc(p[2])}<br>${HET}: ${p1(p[3])}<br>inbreeding of the offspring: ${p[4]==null?"not known":p1(p[4])}<br>${p[5]?"can be crossed":"do not cross: "+D.states[p[6]]}`;
+function ctx(c,h){const r=devicePixelRatio||1,w=c.clientWidth;c.width=w*r;c.height=h*r;c.style.height=h+"px";const x=c.getContext("2d");x.scale(r,r);x.font="13px system-ui,sans-serif";return[x,w]}
+const hasY=D.pairs.some(p=>p[3]!=null);let dots=[];
+$("lt").textContent=hasY?"Each dot is one possible cross. Up and to the right is better on both counts.":"Each dot is one possible cross, further right is better. Heterozygosity is not known here, so the height has no meaning.";
+$("k3").innerHTML='<span><i style="background:var(--s2)"></i>suggested cross</span><span><i style="background:var(--s1)"></i>can be crossed</span><span><i style="background:var(--grey)"></i>do not cross</span>';
+function scat(){const c=$("sc"),H=420,[x,w]=ctx(c,H),L=62,B=48,R=14,T=12,P=D.pairs.filter(p=>p[2]!=null&&(!hasY||p[3]!=null));if(!P.length)return;
+const ext=k=>{let a=1e9,b=-1e9;for(const p of P){a=Math.min(a,p[k]);b=Math.max(b,p[k])}const d=(b-a||.1)*.04;return[a-d,b+d]},[x0,x1]=ext(2),[y0,y1]=hasY?ext(3):[0,1];
+const X=v=>L+(v-x0)/(x1-x0)*(w-L-R),Y=v=>H-B-(v-y0)/(y1-y0)*(H-B-T),tick=(a,b)=>{const s=[.005,.01,.02,.05,.1,.2].find(q=>(b-a)/q<=7)||.5,o=[];for(let v=Math.ceil(a/s)*s;v<=b;v+=s)o.push([v,s]);return o};
+x.fillStyle=css("--ink2");x.strokeStyle=css("--line");x.lineWidth=1;x.textAlign="center";for(const[v]of tick(x0,x1)){x.fillText(pc(v),X(v),H-B+18)}x.fillText("Inversions with both types in the offspring",(L+w-R)/2,H-8);
+if(hasY){x.textAlign="right";for(const[v,s]of tick(y0,y1)){x.beginPath();x.moveTo(L,Y(v));x.lineTo(w-R,Y(v));x.stroke();x.fillText(s<.01?p1(v):pc(v),L-7,Y(v)+4)}x.save();x.translate(13,(H-B+T)/2);x.rotate(-Math.PI/2);x.textAlign="center";x.fillText(D.measured?"Heterozygosity of the offspring":"Heterozygosity kept",0,0);x.restore()}
+const on=new Set((goal?D.crosses[goal]:[]).map(r=>[ix[r[0]],ix[r[1]]].sort((a,b)=>a-b).join()));dots=P.map((p,k)=>[X(p[2]),Y(hasY?p[3]:((k*.618)%1)),p,on.has(p[0]+","+p[1])]);
+for(const[cl,f,r,a]of[["--grey",d=>!d[2][5],2,.55],["--s1",d=>d[2][5]&&!d[3],2,.4],["--s2",d=>d[3],5,1]]){x.fillStyle=css(cl);x.strokeStyle=css("--bg");x.lineWidth=1.5;x.globalAlpha=a;for(const d of dots)if(f(d)){x.beginPath();x.arc(d[0],d[1],r,0,7);x.fill();if(r>3)x.stroke()}}x.globalAlpha=1}
+$("sc").onpointermove=e=>{const b=e.target.getBoundingClientRect(),u=e.clientX-b.left,v=e.clientY-b.top;let m=null,q=140;for(const d of dots){const s=(d[0]-u)**2+(d[1]-v)**2-(d[3]?30:0);if(s<q){q=s;m=d}}m?show(e,txt(m[2])):hide()};$("sc").onpointerleave=hide;
+let cell=0,mat=null;
+function heat(){if(!D.all||nF<3){$("hm").style.display="none";return}const c=$("mx"),w0=Math.min(c.parentNode.clientWidth,Math.max(300,nF*22));c.style.width=w0+"px";const G=6,at=[];let q=G;D.order.forEach((f,k)=>{if(k&&D.fam[f]!==D.fam[D.order[k-1]])q+=.35;at[f]=q-G;q+=1});const span=q-G;cell=w0/span;const[x]=ctx(c,w0);
+const h=s=>[1,3,5].map(k=>parseInt(s.slice(k,k+2),16)),a=h(css("--c0")),b=h(css("--c1"));x.fillStyle=css("--soft");x.fillRect(0,0,w0,w0);const s=cell>4?cell-.6:cell;
+for(const p of D.pairs)if(p[5]&&p[7]!=null){const t=p[7];x.fillStyle=`rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*t))})`;x.fillRect(at[p[0]]*cell,at[p[1]]*cell,s,s);x.fillRect(at[p[1]]*cell,at[p[0]]*cell,s,s)}
+mat={at,by:new Map(D.pairs.map(p=>[p[0]*nF+p[1],p]))};$("k4").innerHTML='<span>weaker<span class="ramp"></span>better, both goals together</span>'}
+$("mx").onpointermove=e=>{const b=e.target.getBoundingClientRect(),u=(e.clientX-b.left)/cell,v=(e.clientY-b.top)/cell,f=z=>D.fish.findIndex((_,k)=>z>=mat.at[k]&&z<mat.at[k]+1),i=f(u),j=f(v);if(i<0||j<0||i===j)return hide();const p=mat.by.get(Math.min(i,j)*nF+Math.max(i,j));p?show(e,txt(p)):hide()};$("mx").onpointerleave=hide;
+const one1=D.inv.filter(r=>r[5].startsWith("only")).length,rare=D.inv.filter(r=>r[5].startsWith("one type")).length;
+$("it").textContent=`Number of fish with two copies of ${D.labels[0]}, one of each, or two copies of ${D.labels[1]}.`+(one1?` At ${one1} inversions these fish carry only one type: only new fish can bring the other one back.`:"")+(rare?` At ${rare} one type is rare.`:"");
+table($("t4"),[["Inversion","big"],[`2 × ${esc(D.labels[0])}`,"n"],["one of each","n"],[`2 × ${esc(D.labels[1])}`,"n"],["not known","n"],["Note","w"]],D.inv.map(r=>r.map((v,k)=>k===0||k===5?esc(v):v)));
+if(D.primers.length)table($("t5"),[["Marker","big"],["Inversion",""],["Forward 5′–3′","seq"],["Reverse 5′–3′","seq"],[`Band of ${esc(D.labels[0])} (bp)`,"n"],[`Band of ${esc(D.labels[1])} (bp)`,"n"]],D.primers.map(r=>r.map(v=>v==null?"–":typeof v==="string"?esc(v):v)));else $("ps").style.display="none";
+$("lim").innerHTML=["The numbers follow from Mendel's rules. No cross was made to check them.","More heterozygosity or more inversions with both types does not guarantee better growth or survival. The effect of these inversions on performance is not known from this plan.","A fertilised egg with both types of an inversion can have reduced fertility later, when crossing-over inside the inversion damages its eggs or sperm. If you know such inversions, declare them with --focal and the plan avoids them.",D.known?`Fish count as relatives from a kinship of ${D.kin}: about half siblings and closer.`:"Relatives could not be recognised from these data.","Keep records: tag the fish and write down each cross."].map(t=>`<li>${esc(t)}</li>`).join("");
+$("files").innerHTML=`Tables for a spreadsheet: ${["suggested_crosses","best_partners","inversions_in_your_fish","all_pairs"].map(f=>`<a href="${D.tables+f}.tsv">${f}.tsv</a>`).join(", ")}.`;
+one();two();const draw=()=>{scat();heat()};draw();addEventListener("resize",draw);matchMedia("(prefers-color-scheme:dark)").addEventListener("change",draw);
+</script></body></html>

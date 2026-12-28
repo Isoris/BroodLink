@@ -149,6 +149,7 @@ DEFAULTS = {
         "kin_max": None,                           # pairs at or above this kinship are not allowed; None = nomination.theta_min (second degree)
         "max_het_focal": None,                     # plans: only parents with at most this number of heterokaryotypic focal intervals; None = no limit
         "permutations": 1000,                      # group labels permuted over whole families (group matrix)
+        "male_uses": 1,                            # crossing plan with declared sexes: crosses per male
         "random_plans": 5,                         # random pairings under the same rule, the reference of the plans
         "marker_min_called": 5,                    # individuals with a genotype needed in a component and outside it
         "markers_per_group": 10,                   # panel: markers per component and class

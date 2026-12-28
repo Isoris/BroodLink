@@ -457,4 +457,5 @@ def write_all(run, figures=True):
     from .config import dump_config
     dump_config(run.cfg, os.path.join(out, "config_used.yaml"))
     log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/, breeding/)")
-    log(f"start with {os.path.join(out, 'run_report.md')}")
+    page = os.path.join(out, "START_HERE.html")
+    log(f"start with {page if os.path.exists(page) else os.path.join(out, 'run_report.md')}")

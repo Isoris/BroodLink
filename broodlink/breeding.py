@@ -258,6 +258,7 @@ def write_breeding(run):
         made.append((name, desc, len(df)))
     W, R = run.t.get("haplotypes", {}).get("genotypes"), run.t.get("relatedness", {}).get("pairs")
     if W is None or W.shape[1] < 2 or R is None or not len(R):
+        layers.append(("crossing plan", "NOT_RUN", "see crossing"))
         layers.append(("crossing", "NOT_RUN", "no structural-haplotype genotypes (--inversions or --haplotypes)" if R is not None and len(R) else "no relatedness table"))
     else:
         names = [x for x in W.columns if x != "individual"]
@@ -279,6 +280,11 @@ def write_breeding(run):
         for k, t in T.items():
             put(t, k.lower() + ".tsv", text[k], "crossing")
         layers.append(("crossing", "RUN", "; ".join(notes)))
+        from . import plan
+        full = np.full((len(fish),) * 2, np.nan)
+        full[i, j] = full[j, i] = th
+        plan.from_run(run, fish, family, full, focal)
+        layers.append(("crossing plan", "RUN", "START_HERE.html in the run folder"))
     notes = []
     n_cc = len(set(comp) - {crossing.NO_GROUP})
     sets = [s for s in getattr(run, "sets", []) if s.n]
