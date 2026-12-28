@@ -100,6 +100,7 @@ class MarkerSet:
     filters: list = field(default_factory=list)   # (step, markers_before, markers_after)
     notes: list = field(default_factory=list)
     cons: dict = field(default_factory=dict)      # (chrom, pos, id) -> (split-read consensus, breakpoint index); DELLY INFO CONSENSUS / CONSBP
+    ins: dict = field(default_factory=dict)       # (chrom, pos, id) -> inserted_sequence(...) of the record: insertions only
 
     @property
     def n(self):
@@ -110,7 +111,7 @@ class MarkerSet:
         before = self.n
         out = MarkerSet(self.name, self.klass, self.flag, self.source, list(self.samples), self.chrom[keep],
                         self.pos[keep], self.end[keep], self.ids[keep], self.G[keep],
-                        None if self.D is None else self.D[keep], list(self.filters), list(self.notes), self.cons)
+                        None if self.D is None else self.D[keep], list(self.filters), list(self.notes), self.cons, self.ins)
         if step:
             out.filters.append((step, before, out.n))
         return out
@@ -121,7 +122,7 @@ class MarkerSet:
         kept = [s for s in samples if s in ix]
         return MarkerSet(self.name, self.klass, self.flag, self.source, kept, self.chrom, self.pos, self.end,
                          self.ids, self.G[:, cols], None if self.D is None else self.D[:, cols],
-                         list(self.filters), list(self.notes), self.cons)
+                         list(self.filters), list(self.notes), self.cons, self.ins)
 
     def dosage(self):
         """float32 dosage, NaN missing: expected dosage when likelihoods exist, else the genotype."""
@@ -219,6 +220,31 @@ _INFO_SVTYPE = re.compile(r"(?:^|;)SVTYPE=([^;]+)")
 _INFO_SVLEN = re.compile(r"(?:^|;)SVLEN=(-?\d+)")
 _INFO_CONS = re.compile(r"(?:^|;)CONSENSUS=([ACGTNacgtn]+)")
 _INFO_CONSBP = re.compile(r"(?:^|;)CONSBP=(\d+)")
+_INFO_INSSEQ = {k: re.compile(r"(?:^|;)%s=([ACGTNacgtn]+)" % k) for k in ("SVINSSEQ", "LEFT_SVINSSEQ", "RIGHT_SVINSSEQ")}
+_INFO_INSLEN = re.compile(r"(?:^|;)(?:SVINSLEN|INSLEN)=(\d+)")
+INS_MIN_KEPT = 10                                               # inserted bases from which the inserted sequence of a record is kept
+_BASES = re.compile(r"[ACGTNacgtn]+$")
+
+
+def inserted_sequence(ref, alt, info):
+    """What a record says about inserted bases, or None when it inserts fewer than INS_MIN_KEPT:
+    dict(sequence, length, replaced, left, right). `length` = inserted bases after the anchor base, `replaced` = reference
+    bases after the anchor that the insertion replaces. Sources: explicit ALT; INFO SVINSSEQ; SVLEN / SVINSLEN / INSLEN with a
+    symbolic <INS>. An insertion that was only partly assembled (Manta: LEFT_SVINSSEQ, RIGHT_SVINSSEQ) has length None."""
+    if _BASES.match(alt) and _BASES.match(ref):
+        if len(alt) - len(ref) < INS_MIN_KEPT:
+            return None
+        anchor = int(alt[0].upper() == ref[0].upper())
+        return dict(sequence=alt[anchor:].upper(), length=len(alt) - anchor, replaced=len(ref) - anchor, anchor=anchor, left="", right="")
+    m = _INFO_SVTYPE.search(info)
+    if not (alt.upper().startswith("<INS") or (m and m.group(1).upper().startswith("INS"))):
+        return None
+    q = {k: (x.group(1).upper() if (x := r.search(info)) else "") for k, r in _INFO_INSSEQ.items()}
+    ln = _INFO_INSLEN.search(info) or _INFO_SVLEN.search(info)
+    n = len(q["SVINSSEQ"]) or (abs(int(ln.group(1))) if ln else 0)
+    if n and n < INS_MIN_KEPT:
+        return None
+    return dict(sequence=q["SVINSSEQ"], length=n or None, replaced=max(len(ref) - 1, 0) if _BASES.match(ref) else 0, anchor=1, left=q["LEFT_SVINSSEQ"], right=q["RIGHT_SVINSSEQ"])
 
 
 def _gt_code(s):
@@ -282,7 +308,7 @@ def read_vcf(path, flag, hard=0.90, want_lik=False):
                     end = int(e.group(1))
                 else:
                     sl = _INFO_SVLEN.search(info)
-                    end = pos + abs(int(sl.group(1))) if sl else pos
+                    end = pos + abs(int(sl.group(1))) if sl and k != "INS" else pos + (len(f[3]) - 1 if k == "INS" else 0)     # an insertion spans no reference bases beyond REF
             elif alts[0].startswith("<"):
                 k = alts[0].strip("<>").split(":")[0].upper()
                 k = k if k in SV_CLASSES else "SV"
@@ -311,13 +337,16 @@ def read_vcf(path, flag, hard=0.90, want_lik=False):
                         continue
                 if li < 0 and gi >= 0 and gi < len(parts):
                     g[i] = _gt_code(parts[gi])
-            r = rows.setdefault(k, {"chrom": [], "pos": [], "end": [], "id": [], "G": [], "D": [], "cons": {}})
+            r = rows.setdefault(k, {"chrom": [], "pos": [], "end": [], "id": [], "G": [], "D": [], "cons": {}, "ins": {}})
             r["chrom"].append(f[0]); r["pos"].append(pos); r["end"].append(end)
             r["id"].append(f[2] if f[2] != "." else f"{f[0]}_{pos}_{k}"); r["G"].append(g)
             if m and "CONSENSUS=" in info:                       # split-read consensus of the junction (DELLY): kept for primer design
                 cs, cb = _INFO_CONS.search(info), _INFO_CONSBP.search(info)
                 if cs and cb:
                     r["cons"][(f[0], pos, r["id"][-1])] = (cs.group(1).upper(), int(cb.group(1)))
+            q = inserted_sequence(f[3], alts[0], info) if k in ("INS", "INDEL") else None
+            if q:
+                r["ins"][(f[0], pos, r["id"][-1])] = q
             if d is not None:
                 r["D"].append(d)
     if samples is None:
@@ -328,6 +357,7 @@ def read_vcf(path, flag, hard=0.90, want_lik=False):
         for k in ("SNP", "INDEL"):
             for key in merged:
                 merged[key] += rows.get(k, {}).get(key, [])
+        merged["ins"] = rows.get("INDEL", {}).get("ins", {})
         rows = {k: v for k, v in rows.items() if k not in ("SNP", "INDEL")}
         rows["SNP_INDEL"] = merged
     for k, r in rows.items():
@@ -339,6 +369,9 @@ def read_vcf(path, flag, hard=0.90, want_lik=False):
                        np.array(r["pos"], np.int64)[o], np.array(r["end"], np.int64)[o],
                        np.array(r["id"])[o], np.vstack(r["G"])[o], D)
         ms.cons = r.get("cons", {})
+        ms.ins = r.get("ins", {})
+        if ms.ins and k == "INS":
+            ms.notes.append(f"{sum(bool(v['sequence']) for v in ms.ins.values()):,} insertions carry their full sequence, {sum(v['length'] is None for v in ms.ins.values()):,} are only partly assembled")
         if ms.cons:
             ms.notes.append(f"{len(ms.cons):,} records carry a split-read consensus (INFO CONSENSUS / CONSBP)")
         if n_multi:
@@ -363,6 +396,22 @@ def read_consensus(path):
             cs, cb = _INFO_CONS.search(f[7]), _INFO_CONSBP.search(f[7])
             if cs and cb:
                 out[(f[0], int(f[1]), f[2])] = (cs.group(1).upper(), int(cb.group(1)))
+    return out
+
+
+def read_insertions(path):
+    """Only the inserted sequences of a VCF: {(chrom, pos, id): inserted_sequence(...)}. Genotype columns are not parsed."""
+    out = {}
+    with _open(path) as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            f = line.rstrip("\n").split("\t", 8)
+            if len(f) < 8 or "," in f[4]:
+                continue
+            q = inserted_sequence(f[3], f[4], f[7])
+            if q:
+                out[(f[0], int(f[1]), f[2])] = q
     return out
 
 

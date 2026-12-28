@@ -25,7 +25,8 @@ TABLES = [("qc", "flags", "T01_qc_exclusion_table", "T01 QC flags"), ("families"
           ("haplotypes", "tags", "T09_arrangement_tag_variants", "T09 tag variants"), ("barcode", "barcode", "T10_barcode", "T10 barcode"),
           ("family_effect", "summary", "T11_family_effect", "T11 family effect"), ("concordance", "summary", "T12_cross_marker_concordance", "T12 concordance"),
           ("pcr", "candidates", "T13_pcr_candidate_deletions", "T13 PCR candidates"), ("pcr", "primers", "T14_pcr_primers", "T14 PCR primers"),
-          ("pcr", "per_interval", "T15_pcr_markers_per_interval", "T15 PCR per interval"), ("pcr", "order", "T16_pcr_primer_order_list", "T16 primer order list")]
+          ("pcr", "per_interval", "T15_pcr_markers_per_interval", "T15 PCR per interval"), ("pcr", "order", "T16_pcr_primer_order_list", "T16 primer order list"),
+          ("pcr", "insertion_candidates", "T17_pcr_candidate_insertions", "T17 PCR insertions"), ("pcr", "insertion_primers", "T18_pcr_insertion_primers", "T18 insertion primers")]
 
 COLUMN_DEFS = {
     "theta": "kinship coefficient of the pair (0.25 full sibs, 0.125 half sibs in expectation)",
@@ -175,6 +176,11 @@ def statistics(run):
         if p.get("in_silico_ran"):
             add("pcr", "pcr_in_silico_product_at_locus", p.get("n_in_silico_product_at_locus"), "pairs with a product predicted at the deletion locus in --reference")
             add("pcr", "pcr_in_silico_off_target", p.get("n_in_silico_off_target"), "pairs with products predicted elsewhere in --reference")
+    q = p.get("insertions") or {}
+    if q.get("ran"):
+        add("pcr", "pcr_insertions_screened", q["n_screened"], "insertions inside the intervals genotyped in enough individuals of both homokaryotype classes")
+        add("pcr", "pcr_insertions_diagnostic", q["n_diagnostic"], f"screened insertions that are diagnostic, in {q['n_intervals_with_diagnostic']} intervals")
+        add("pcr", "pcr_insertion_primer_pairs", q["n_primer_pairs"], f"{q['n_flanking']} flanking pairs, {q['n_presence']} presence assays (in-silico design)")
     T = pd.DataFrame(rows)
     T["value"] = ["" if v is None else v for v in T["value"]]
     return T
@@ -264,6 +270,21 @@ def run_report(run, fig_manifest):
 
 
 def pcr_section(run):
+    """PCR markers: deletions, then insertions"""
+    q = run.s.get("pcr", {}).get("insertions") or {}
+    L = pcr_deletion_section(run)
+    if not q:
+        return L
+    L += ["", "### Insertions", "", f"- {q['n_screened']} insertions screened, {q['n_diagnostic']} diagnostic in {q['n_intervals_with_diagnostic']} intervals; {q['n_detection_candidates']} candidates from a file without reference genotypes; {q['n_primer_pairs']} primer pairs in "
+          f"{q['n_intervals_with_marker']} of {q['n_intervals']} intervals ({q['n_flanking']} flanking pairs with two bands, {q['n_presence']} presence assays)."
+          + ("" if q["reference_given"] else " No primer without --reference.") if q.get("ran") else f"- Not run: {q.get('reason')}."]
+    P = run.t.get("pcr", {}).get("insertion_primers")
+    if P is not None and len(P):
+        L += ["", _md(P, ["marker", "interval", "variant_id", "inserted_bp", "arrangement_with_insertion", "assay", "forward_primer", "reverse_primer", "product_without_insertion_bp", "product_with_insertion_bp", "sizing"], maxrows=100)]
+    return L
+
+
+def pcr_deletion_section(run):
     """Run-report section of step 10: engine, Tm model, the sequence each pair was designed on, intervals without a marker."""
     p = run.s.get("pcr", {})
     if not p.get("ran"):

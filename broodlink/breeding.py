@@ -15,7 +15,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from . import __version__, crossing, maturity
+from . import __version__, crossing, maturity, pcr, pcr_insertions
 from .exports import components, kinship_matrix, settings
 from .io import InputError, detail, write_tsv
 
@@ -105,7 +105,37 @@ def balanced(R):
     return (r.assigned == r.component).groupby(r.family).mean().mean() if len(r) else np.nan
 
 
-def component_markers(sets, fish, family, comp, c, seed, reference=None):
+PRIMER_COLS = ["forward_primer", "reverse_primer", "tm_forward", "tm_reverse", "product_reference_bp", "product_alternative_bp", "primer_state"]
+
+
+def primers(r, w0, ssr, ins, reference, cfg):
+    """one Primer3 pair for a panel marker. SNP, indel: around the variant and its microsatellite; DEL, INS: outside the breakpoints, two product
+    sizes. DUP, INV and unresolved SV classes have no flanking assay on the reference."""
+    s0, e0, fl = r.pos_1based - 1, max(r.end, r.pos_1based), int(cfg["pcr"]["reference_flank_bp"])
+    lost = 0                                                     # reference bases absent from the alternative allele
+    if r.marker_class == "DEL":
+        lost = r.end - r.pos_1based
+        seq, bp = pcr.junction_from_reference(reference, r.chrom, r.pos_1based, r.end, fl)
+        res = pcr.design(seq, bp, lost, "primer3", cfg) if seq else {"status": "no sequence"}
+    elif r.marker_class == "INS" or (ins and ins["length"]):
+        T = pcr_insertions.templates(reference, r.chrom, r.pos_1based, ins, fl) if ins and ins["length"] else []
+        res = pcr.design(T[0][1], T[0][2], 0, "primer3", cfg) if T else {"status": "NOT_ASSESSED {inserted length not known}"}
+    elif r.marker_class in ("SNP", "INDEL", "SNP_INDEL"):
+        a, b = (min(s0, w0 + ssr[2]), max(e0, w0 + ssr[3])) if ssr else (s0, e0)
+        lo = max(0, a - fl)
+        res = pcr.design_target(reference.fetch(r.chrom, lo, b + fl), a - lo, b - a, cfg)
+    else:
+        res = {"status": "NOT_ASSESSED {no flanking assay for this class}"}
+    if res["status"] != "ok":
+        return dict(primer_state=res["status"])
+    n = res["band_deleted"]
+    ref, alt = (n + lost, n) if lost else (n, np.nan)
+    if ins and ins["length"]:
+        ref, alt = n + ins["replaced"], n + ins["length"]
+    return dict(forward_primer=res["fwd"], reverse_primer=res["rev"], tm_forward=res["Tm_F"], tm_reverse=res["Tm_R"], product_reference_bp=ref, product_alternative_bp=alt, primer_state="COMPUTED")
+
+
+def component_markers(sets, fish, family, comp, c, seed, reference=None, cfg=None):
     """-> (panel table, assignment per individual, summary per class)"""
     use = np.flatnonzero((comp != crossing.NO_GROUP) & (family != ""))
     fam, cc, ids = family[use], comp[use], np.array(fish, object)[use]
@@ -163,6 +193,7 @@ def component_markers(sets, fish, family, comp, c, seed, reference=None):
     P = pd.DataFrame(panel)
     if len(P) and reference is not None:
         fl, half = int(c["flank_bp"]), []
+        inserted = {ms.name: ms.ins for ms in sets}
         for r in P.itertuples():
             if r.chrom not in reference.index:
                 half.append(dict(sequence_state="NOT_ASSESSED {chromosome not in --reference}"))
@@ -174,6 +205,9 @@ def component_markers(sets, fish, family, comp, c, seed, reference=None):
             ssr = microsatellite(near, c["ssr_min_units"])
             half.append(dict(flank_left=left, flank_right=right, microsatellite=f"({ssr[0]}){ssr[1]}" if ssr else "none within 60 bp", microsatellite_start0=w0 + ssr[2] if ssr else np.nan,
                              microsatellite_end=w0 + ssr[3] if ssr else np.nan, sequence_state="COMPUTED"))
+            if cfg is not None:
+                q = inserted[r.marker_set].get((r.chrom, r.pos_1based, r.variant_id))
+                half[-1].update(dict.fromkeys(PRIMER_COLS, np.nan) | (primers(r, w0, ssr, q, reference, cfg) if pcr.HAVE_PRIMER3 else dict(primer_state="NOT_ASSESSED {primer3-py not installed}")))
         P = pd.concat([P, pd.DataFrame(half)], axis=1)
     elif len(P):
         P["sequence_state"] = "NOT_ASSESSED {--reference not given}"
@@ -251,7 +285,7 @@ def write_breeding(run):
     if n_cc < 2 or not sets:
         layers.append(("component markers", "NOT_RUN", f"{n_cc} pedigree component(s), at least 2 needed" if n_cc < 2 else "no genotypes"))
     else:
-        P, who, S = component_markers(sets, fish, family, comp, c, run.seed, getattr(run, "reference", None))
+        P, who, S = component_markers(sets, fish, family, comp, c, run.seed, getattr(run, "reference", None), run.cfg)
         put(P, "component_markers.tsv", "Markers that tell one pedigree component from the others, per variant class, with flanking sequence and microsatellite repeat when --reference is given. In-silico candidates.", "breeding.component_markers")
         put(who, "component_assignment.tsv", "Component given to each individual by a panel chosen without its family.", "breeding.component_markers")
         put(S, "component_marker_summary.tsv", "Per variant class: share of left-out individuals assigned to their component (families weigh the same) beside the share under permuted component labels.", "breeding.component_markers")

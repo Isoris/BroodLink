@@ -116,6 +116,11 @@ DEFAULTS = {
             "screen_flank_bp": 100,                # generic pair of the screen: 2 x 100 bp of flank (bands 200 and 200 + length)
             "min_deletion_bp": 60, "max_deletion_bp": 1800,         # gel-resolvable: long band of the screen <= 2 kb; band difference >= 60 bp
         },
+        # insertions (Manta, DELLY or small-variant VCF): same frequency rules as the deletions, primers on the reference flanks (needs --reference); new in BroodLink 0.3
+        "insertions": {"run": True, "min_insertion_bp": 20, "max_insertion_bp": 1800,    # below min_deletion_bp the two bands need a sequencer or a high-resolution gel (column sizing)
+                       "markers_per_interval": 3,
+                       "detection_min_difference": 0.7,    # callers without reference genotypes (Manta merged over individuals): difference of the detected share
+                       "merge_bp": 20, "shuffles": 20},    # same case: records this close with lengths within 10 % are one insertion; label shuffles for the chance level
         "tm": {"mv_mM": 50.0, "dv_mM": 1.5, "dntp_mM": 0.6, "dna_nM": 50.0},   # conditions of primer3-py calc_tm (its defaults)
         "primer3": {"opt_tm": 56.0, "min_tm": 54.0, "max_tm": 57.0, "opt_size": 20, "min_size": 18, "max_size": 27,
                     "min_gc": 30.0, "max_gc": 80.0, "max_poly_x": 5, "product_min": 60, "product_max": 300,

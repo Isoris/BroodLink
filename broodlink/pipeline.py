@@ -241,12 +241,13 @@ class Run:
             from .pcr import Fasta
             self.reference = Fasta(a.reference)
             detail(f"--reference: {len(self.reference.index)} sequences, {sum(v[0] for v in self.reference.index.values()):,} bp (index: {self.reference.indexed_from})")
-        self.consensus_extra = {}
+        self.consensus_extra, self.insertions_extra = {}, {}
         if getattr(a, "consensus_vcf", None):                   # split-read consensus from a VCF that is not the genotype input (e.g. genotypes given as a matrix)
-            from .io import read_consensus
+            from .io import read_consensus, read_insertions
             for pth in expand(a.consensus_vcf):
                 self.consensus_extra.update(read_consensus(pth))
-            detail(f"--consensus-vcf: split-read consensus of {len(self.consensus_extra):,} records")
+                self.insertions_extra.update(read_insertions(pth))
+            detail(f"--consensus-vcf: split-read consensus of {len(self.consensus_extra):,} records, inserted sequence of {len(self.insertions_extra):,}")
         self.genes, self.genes_cds, self.genes_info = (None, None, None)
         if getattr(a, "genes", None):                           # optional; no step depends on it
             from .genes import read_genes
@@ -874,10 +875,14 @@ class Run:
 
     # ------------------------------------------------------------------ step 10
     def step_pcr(self):
-        """Deletions that tag each structural haplotype and one flanking primer pair per interval."""
-        from . import pcr
+        """Deletions and insertions that tag each structural haplotype, with flanking primer pairs per interval."""
+        from . import pcr, pcr_insertions
         t0 = time.time()
         tables, summ, status = pcr.run_step(self)
+        t2, summ["insertions"] = pcr_insertions.run_step(self)
+        tables = {**tables, **t2}
+        if t2 and status[0] == "no":                            # insertions only: the deletion part names what it lacked
+            status = ("yes", "insertions", "provisional", "insertion markers only; deletions: " + status[3])
         for key, (df, fname, desc) in tables.items():
             self.put("pcr", key, df, fname, desc)
         self.status("pcr", *status)

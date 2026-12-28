@@ -188,6 +188,14 @@ pcr:
     screen_flank_bp: 100
     min_deletion_bp: 60
     max_deletion_bp: 1800
+  insertions:                         # insertions: same frequency rules, primers on the reference flanks (needs --reference)
+    run: true
+    min_insertion_bp: 20              # below min_deletion_bp the two bands need a sequencer or a high-resolution gel
+    max_insertion_bp: 1800
+    markers_per_interval: 3
+    detection_min_difference: 0.7     # callers without reference genotypes (Manta merged over individuals): difference of the detected share
+    merge_bp: 20                      # same case: records this close, with lengths within 10 %, are one insertion
+    shuffles: 20                      # same case: arrangement labels shuffled over individuals, largest difference by chance
   tm:
     mv_mM: 50.0
     dv_mM: 1.5

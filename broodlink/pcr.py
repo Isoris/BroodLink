@@ -243,6 +243,14 @@ def design_primer3(template, bp, svlen, c, cond=None):
                    f"Primer3 (primer3-py {PRIMER3_VERSION})", {"primer3_pair_penalty": round(float(r.get("PRIMER_PAIR_0_PENALTY", np.nan)), 3)})
 
 
+def design_target(template, start, length, cfg):
+    """Primer3 pair around template[start:start+length] (a repeat, a small variant). Same settings as the deletion markers."""
+    if not HAVE_PRIMER3:
+        return {"status": "NOT_ASSESSED {primer3-py not installed}"}
+    c = {**cfg["pcr"]["primer3"], "target_left": 0, "target_length": max(int(length), 1)}
+    return design_primer3(template, int(start), 0, c, cfg["pcr"]["tm"])
+
+
 def resolve_engine(cfg, cli=None):
     """(engine actually used, message). 'primer3' falls back to the built-in routine, with a
     message, when primer3-py cannot be imported; nothing fails."""
