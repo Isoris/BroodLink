@@ -112,9 +112,14 @@ and 1,000. The biSNP R0 panel of `fig06` uses the R0 column of the relatedness t
 | Family effect | `T11_family_effect` |
 | Kinship benchmark (S-H3) | `T12_cross_marker_concordance`, `09_cross_marker_concordance/kinship_grm.npz` |
 | Sample QC, exclusions | `T01_qc_exclusion_table`, `00_qc/*` |
+| Diversity, divergence and allele-frequency classes of the arrangements | `arrangements/*`, `fig19`, `fig20` |
+| Sub-clusters inside the arrangements | `arrangements/subcluster_*`, `fig21` |
+| Map of structural variants and intervals | `fig22` |
+| Deletions shared per link, network | `structural_variants/shared_deletions_per_link.tsv`, `fig23` |
+| Structural-variant catalogue, linkage, blocks, checks, second caller | `structural_variants/*`, `fig24` |
+| Held-out validation of families and links; runs of homozygosity | `heldout/*`; `roh/*` |
 
 ## Out of scope
 
-Diversity statistics (theta, pi, Tajima's D), runs of homozygosity, heterozygosity
-landscapes, population structure and admixture, the ideogram, gene families and functional
-annotation of intervals, leave-one-out and held-out validations of the links. These belong to the original study, not to this pipeline.
+Heterozygosity landscapes, population structure and admixture, gene families and functional
+annotation of intervals. These belong to the original study, not to this pipeline.

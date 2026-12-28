@@ -10,7 +10,7 @@ profile            FST and dXY along the interval and its flanks; edge against i
 subclusters        merge distance swept; combinations of sub-clusters found in heterokaryotypes
 sample_columns     karyotype against the columns of --samples (sex, batch, ...): all, unrelated and within-family permutations
 
-Allele frequencies come from expected dosages (genotype likelihoods) or genotypes. A fish without reads is left out of a SNP. A SNP segregates in a
+The allele frequency of a class is the maximum-likelihood value from genotype likelihoods, or the frequency among the genotypes. A fish without reads is left out of a SNP. A SNP segregates in a
 class when a likelihood-ratio test rejects frequency 0 and 1 (genotype likelihoods, 1 %) or, with genotypes, when both alleles are called. Values describe the SNPs read: with a minor-allele-frequency filter upstream, Tajima's D is
 shifted upwards and is compared between classes only. Classes 0 and 2 carry no ancestral meaning."""
 from __future__ import annotations
@@ -25,7 +25,20 @@ from .io import detail, write_tsv
 from .nomination import bh
 
 FOLDER = "arrangements"
-GRID = (.01, .03, .06, .1, .17, .25, .35, .5, .65, .75, .83, .9, .94, .97, .99)     # allele frequencies tried by the likelihood-ratio test
+GRID = np.sin(np.arange(33) * np.pi / 64) ** 2                            # allele frequencies tried, even on the arcsine scale
+
+
+def _levels(e=.0003):
+    """log-likelihood of every expected dosage (0-200, 255 = no reads) at every allele frequency of GRID. The likelihoods come back from the expected dosage d:
+    (1 - d, d, 0) below 1 and (0, 2 - d, d - 1) above; the opposite homozygote is negligible once a fish has reads. e: the dosage is rounded to 0.01"""
+    d = np.arange(256) / 100
+    g0, g1, g2 = np.maximum(1 - d, 0) + e, np.where(d < 1, d, np.maximum(2 - d, 0)) + e, np.maximum(d - 1, 0) + e
+    T = np.stack([np.log(g0 * (1 - p) ** 2 + g1 * 2 * p * (1 - p) + g2 * p * p) for p in GRID]).astype(np.float32)
+    T[:, 201:] = 0
+    return T
+
+
+LEVELS = _levels()
 LRT = 6.635                                                              # chi-square, 1 df, P = 0.01
 KEYS = ("used", "pi0", "pi2", "seg0", "seg2", "tpi0", "tpi2", "c0", "c2", "dxy", "num", "ratio", "n_ratio")
 
@@ -42,24 +55,23 @@ class Block:
         self.pos = ms.pos[rows]
         self.L = None
         if D is not None:
-            # likelihoods back from the expected dosage d: (1 - d, d, 0) below 1 and (0, 2 - d, d - 1) above; the opposite homozygote is negligible once a fish has reads
-            d, e = self.X, np.float32(.003)
-            g0, g1, g2 = np.maximum(1 - d, 0) + e, np.where(d < 1, d, 2 - d) + e, np.maximum(d - 1, 0) + e
-            self.L = [np.log(g0 * (1 - p) ** 2 + g1 * 2 * p * (1 - p) + g2 * p * p).astype(np.float32) * self.M for p in (0, 1) + GRID]
+            self.L = [t[D] for t in LEVELS]
 
 
 def _side(b, L, frac, least):
     n = b.M @ L
-    s = b.X @ L
-    p = s / np.maximum(2 * n, 1)
     if b.L is None:
+        p = b.X @ L / np.maximum(2 * n, 1)
         seg = (b.A @ L > .5) & (b.R @ L > .5)
     else:
-        fixed = np.maximum(b.L[0] @ L, b.L[1] @ L)
-        best = fixed
-        for x in b.L[2:]:
-            best = np.maximum(best, x @ L)
-        seg = 2 * (best - fixed) > LRT
+        Y = np.stack([x @ L for x in b.L])
+        k = Y.argmax(0)[None]
+        at = lambda i: np.take_along_axis(Y, i, 0)[0]
+        top, lo, hi = at(k), at(np.abs(k - 1)), at(32 - np.abs(31 - k))      # the likelihood is symmetric at 0 and 1
+        bend = lo - 2 * top + hi
+        step = np.where(bend < 0, .5 * (lo - hi) / np.where(bend < 0, bend, 1), 0)
+        p = np.sin((k[0] + np.clip(step, -.5, .5)) * np.pi / 64) ** 2
+        seg = 2 * (top - np.maximum(Y[0], Y[-1])) > LRT
     return n, p, seg, n >= np.maximum(least, frac * L.sum(0))
 
 
@@ -78,6 +90,7 @@ def sums(ms, rows, cols, L0, L2, frac, least, chunk=8000):
     """sums over SNPs, one value per column of L0 / L2"""
     S = {k: np.zeros(L0.shape[1]) for k in KEYS}
     L0, L2 = L0.astype(np.float32), L2.astype(np.float32)
+    chunk = chunk if ms.D is None else max(500, chunk // 4)          # one value per frequency tried
     for a in range(0, len(rows), chunk):
         q = per_snp(Block(ms, rows[a:a + chunk], cols), L0, L2, frac, least)
         ok = q["ok"]
@@ -97,8 +110,10 @@ def sums(ms, rows, cols, L0, L2, frac, least, chunk=8000):
 def tajima(S, pi, n):
     """S segregating sites, pi summed over them, n chromosomes"""
     n = int(round(n))
-    if n < 4 or S < 1:
+    if n < 4:
         return np.nan, np.nan
+    if S < 1:
+        return 0., np.nan
     i = np.arange(1, n)
     a1, a2 = (1 / i).sum(), (1 / i ** 2).sum()
     b1, b2 = (n + 1) / (3 * (n - 1)), 2 * (n * n + n + 3) / (9 * n * (n - 1))
@@ -118,8 +133,8 @@ def values(S, k):
                 dxy=S["dxy"][k] / u, da=S["num"][k] / u, fst=S["num"][k] / S["dxy"][k] if S["dxy"][k] > 0 else np.nan, fst_mean_of_snps=S["ratio"][k] / max(S["n_ratio"][k], 1))
 
 
-def jackknife_fst(num, den, pos, block):
-    """standard error of the ratio of sums, leaving out one block at a time"""
+def spread_fst(num, den, pos, block):
+    """jackknife over blocks of the interval: how even FST is along it. No standard error: the blocks of an arrangement do not recombine and are not independent"""
     b = np.unique(pos // block, return_inverse=True)[1]
     a, d = np.bincount(b, num), np.bincount(b, den)
     m = len(a)
@@ -170,7 +185,7 @@ def split_half(ms, rows, cols, cfg, c, rng, least):
                 p[h, k] = rng.permutation(g[h])
             S = sums(ms, test, cols, p == 0, p == 2, c["min_share_called"], least)
             v = values(S, 0)
-            fst.append(v["fst"]); ratio.append(min(v["pi_0"], v["pi_2"]) / max(v["pi_0"], v["pi_2"]) if max(v["pi_0"], v["pi_2"]) > 0 else np.nan); nul.append(np.mean([values(S, k)["fst"] for k in range(1, 6)]))
+            fst.append(v["fst"]); ratio.append(low_over_high(v["pi_0"], v["pi_2"])); nul.append(np.mean([values(S, k)["fst"] for k in range(1, 6)]))
         out |= {f"fst_split_{name}": np.mean(fst) if fst else np.nan, f"fst_split_{name}_permuted": np.mean(nul) if nul else np.nan, f"pi_low_over_high_split_{name}": np.mean(ratio) if ratio else np.nan}
     return out
 
@@ -185,12 +200,25 @@ def free_windows(size, taken, length):
     return out
 
 
-def control_windows(ms, co, sizes, cols, cfg, c, rng, least):
+def low_over_high(a, b):
+    return min(a, b) / max(a, b) if max(a, b) > 0 else np.nan
+
+
+def certain_share(ms, rows, cols):
+    """share of the genotypes with reads whose expected dosage is within 0.02 of 0, 1 or 2 (about 0.3 at 4x, 0.5 at 6x, 0.8 at 10x); 1 for called genotypes"""
+    if ms.D is None:
+        return 1.0
+    d = ms.D[rows][:, cols]
+    m = d != 255
+    return float((np.minimum(d % 100, 100 - d % 100)[m] <= 2).mean()) if m.any() else np.nan
+
+
+def control_windows(ms, co, taken, sizes, cols, cfg, c, rng, least):
     """windows of the length of each interval, away from every interval: same calling, same values"""
     rows = []
     for name, (ch, s, e) in co.items():
         L = e - s
-        places = [(q, a, b) for q, n in sizes.items() for a, b in free_windows(n, [(max(0, x - c["window_distance_bp"]), y + c["window_distance_bp"]) for z, x, y in co.values() if z == q], L)]
+        places = [(q, a, b) for q, n in sizes.items() for a, b in free_windows(n, [(max(0, x - c["window_distance_bp"]), y + c["window_distance_bp"]) for z, x, y in taken if z == q], L)]
         w = np.array([b - a + 1 for _q, a, b in places], float)
         for _ in range(c["windows_per_interval"] if len(w) else 0):
             q, a, b = places[rng.choice(len(w), p=w / w.sum())]
@@ -203,8 +231,8 @@ def control_windows(ms, co, sizes, cols, cfg, c, rng, least):
                 rows.append(row | dict(state="NOT_ASSESSED {too few SNPs or fish per class}"))
                 continue
             v = values(sums(ms, r, cols, *one_hot(g), c["min_share_called"], least), 0)
-            rows.append(row | dict(individuals_0=int((g == 0).sum()), individuals_1=int((g == 1).sum()), individuals_2=int((g == 2).sum()), fst=v["fst"], dxy=v["dxy"], pi_low_over_high=min(v["pi_0"], v["pi_2"]) / max(v["pi_0"], v["pi_2"], 1e-12), state="COMPUTED"))
-    return pd.DataFrame(rows)
+            rows.append(row | dict(individuals_0=int((g == 0).sum()), individuals_1=int((g == 1).sum()), individuals_2=int((g == 2).sum()), fst=v["fst"], dxy=v["dxy"], pi_low_over_high=low_over_high(v["pi_0"], v["pi_2"]), state="COMPUTED"))
+    return pd.DataFrame(rows, columns=["matched_to", "chrom", "start", "end", "snps_read", "state", "individuals_0", "individuals_1", "individuals_2", "fst", "dxy", "pi_low_over_high"])
 
 
 def frequency_classes(q, name):
@@ -220,7 +248,7 @@ def frequency_classes(q, name):
             | {f"n_difference_{t}": int((d >= t - 1e-6).sum()) for t in (.5, .8, .9, .95)}]
 
 
-def profile(ms, name, co, chrom_rows, cols, L, frac, least, bins, flank, flank_bins):
+def profile(ms, name, co, chrom_rows, cols, L, frac, least, bins, flank, flank_bins, size):
     ch, s, e = co
     edges = np.concatenate([s - flank + np.arange(flank_bins) * flank / flank_bins, np.linspace(s, e, bins + 1), e + np.arange(1, flank_bins + 1) * flank / flank_bins])
     r = chrom_rows[(ms.pos[chrom_rows] > edges[0]) & (ms.pos[chrom_rows] <= edges[-1])]
@@ -232,7 +260,8 @@ def profile(ms, name, co, chrom_rows, cols, L, frac, least, bins, flank, flank_b
     with np.errstate(invalid="ignore", divide="ignore"):
         T = pd.DataFrame(dict(interval=name, chrom=ch, start=edges[:-1].round().astype(int), end=edges[1:].round().astype(int), place=["left flank"] * flank_bins + ["inside"] * bins + ["right flank"] * flank_bins,
                               snps=n.astype(int), fst=num / dxy, dxy=dxy / n, pi_0=p0 / n, pi_2=p2 / n))
-    T = T[(T.end > 0)]
+    T = T[(T.end > 0) & (T.start < size)]
+    T["start"], T["end"] = T.start.clip(lower=0), T.end.clip(upper=size)
     x = (ms.pos[r] - s) / (e - s)
     part = {"edge": ok & (((x > 0) & (x <= .1)) | ((x > .9) & (x <= 1))), "interior": ok & (x > .25) & (x <= .75)}
     E = {}
@@ -241,8 +270,8 @@ def profile(ms, name, co, chrom_rows, cols, L, frac, least, bins, flank, flank_b
     return T, dict(interval=name, **E, dxy_edge_over_interior=E["dxy_edge"] / E["dxy_interior"] if E["dxy_interior"] else np.nan)
 
 
-def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole):
-    """K: {interval: genotype per fish (0 1 2, -1)}; co: {interval: (chrom, start, end)}, 0-based half-open -> tables"""
+def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole, others=()):
+    """K: {interval: genotype per fish (0 1 2, -1)}; co: {interval: (chrom, start, end)}, 0-based half-open; others: more regions kept out of windows and background -> tables"""
     c = cfg["arrangements"]
     least, frac = c["min_fish"], c["min_share_called"]
     ix = {s: k for k, s in enumerate(ms.samples)}
@@ -254,7 +283,8 @@ def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole):
     good = {n: g for n, g in G.items() if min((g == 0).sum(), (g == 2).sum()) >= least}
     rng = np.random.default_rng([seed, 11])
     outside = np.ones(ms.n, bool)
-    for ch, s, e in co.values():
+    taken = list(dict.fromkeys([*co.values(), *others]))
+    for ch, s, e in taken:
         outside &= ~((ms.chrom == ch) & (ms.pos > s) & (ms.pos <= e))
     back = np.flatnonzero(outside)
     if len(back) > c["background_snps"]:
@@ -274,6 +304,11 @@ def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole):
             rows.append(base | dict(state=f"NOT_ASSESSED {{fewer than {least} fish in a class}}" if n not in good else f"NOT_ASSESSED {{fewer than {c['min_snps']} SNPs}}"))
             continue
         L = one_hot(g)
+        usable = int(sums(ms, inside, cols, *L, frac, least)["used"][0])
+        if usable < c["min_snps"]:
+            rows.append(base | dict(snps=usable, state=f"NOT_ASSESSED {{{usable} of {len(inside)} SNPs have reads in enough fish}}"))
+            continue
+        certain = certain_share(ms, inside, cols)
         hom = np.flatnonzero((g == 0) | (g == 2))
         P = np.repeat(g[:, None], c["permutations"], 1)
         for k in range(P.shape[1]):
@@ -291,26 +326,32 @@ def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole):
         se = [per_snp(Block(ms, inside[a:a + 20000], cols), *L, frac, least) for a in range(0, len(inside), 20000)]
         q = {x: np.concatenate([y[x] for y in se]) for x in se[0]}
         m = q["ok"][:, 0]
-        jk, nblock = jackknife_fst(q["num"][m, 0], q["dxy"][m, 0], ms.pos[inside][m], c["jackknife_block_bp"])
+        jk, nblock = spread_fst(q["num"][m, 0], q["dxy"][m, 0], ms.pos[inside][m], c["jackknife_block_bp"])
         bases = int(mask.covered(np.array([ch]), np.array([s + 1]), np.array([e]))[0]) if mask is not None else e - s
-        row = base | v | dict(fst_se_jackknife=jk, jackknife_blocks=nblock, less_diverse_class="0" if v["pi_0"] < v["pi_2"] else "2", pi_low_over_high=min(v["pi_0"], v["pi_2"]) / max(v["pi_0"], v["pi_2"], 1e-12))
+        row = base | v | dict(fst_spread_along_interval=jk, spread_blocks=nblock, less_diverse_class="0" if v["pi_0"] < v["pi_2"] else "2" if v["pi_2"] < v["pi_0"] else "", pi_low_over_high=low_over_high(v["pi_0"], v["pi_2"]), snps_in_interval=len(inside), share_certain_genotypes=certain)
         row |= dict(fst_permuted_median=np.nanmedian(nul), fst_permuted_max=np.nanmax(nul), permutations=len(nul)) if len(nul) else {}
         row |= dict(balanced_fish_per_class=nb, **({f"balanced_{x}": w[x].median() for x in ("pi_0", "pi_2", "tajima_d_0", "tajima_d_2", "fst", "dxy", "da")} if w is not None else {}))
         row |= {"flank_snps": f["snps"], "flank_fst": f["fst"], "flank_dxy": f["dxy"]}
         row |= {"background_snps": o["snps"], "background_fst": o["fst"], "pi_0_over_background": v["pi_0"] / o["pi_0"] if o["snps"] else np.nan, "pi_2_over_background": v["pi_2"] / o["pi_2"] if o["snps"] else np.nan, "dxy_over_background": v["dxy"] / o["dxy"] if o["snps"] else np.nan}
         row |= split_half(ms, inside, cols, cfg, c, rng, least)
         row |= {"bases": bases, "bases_are": "callable (--mask)" if mask is not None and mask.active else "interval length (no --mask)"}
-        row |= {f"{x}_per_base": v[x] * v["snps"] / bases if whole and bases else np.nan for x in ("pi_0", "pi_2", "dxy")}
-        row["per_base_state"] = "COMPUTED" if whole else "NOT_ASSESSED {only part of the SNPs was read}"
+        full = whole and v["snps"] >= .8 * len(inside)
+        row |= {f"{x}_per_base": v[x] * v["snps"] / bases if full and bases else np.nan for x in ("pi_0", "pi_2", "dxy")}
+        row["per_base_state"] = "COMPUTED" if full else "NOT_ASSESSED {only part of the SNPs was read}" if not whole else "NOT_ASSESSED {more than a fifth of the SNPs have too few fish with reads}"
+        sure = certain >= c["min_certain_genotypes"]
+        row["tajima_d_state"] = "COMPUTED" if sure else "NOT_ASSESSED {coverage too low: rare alleles are missed}"
+        if not sure:
+            row |= {x: np.nan for x in row if "tajima_d_" in x and x != "tajima_d_state" or x.startswith(("theta_w", "segregating"))}
         rows.append(row | dict(state="COMPUTED"))
         freq += frequency_classes(q, n)
-        a, b = profile(ms, n, co[n], r, cols, L, frac, least, c["profile_bins"], c["flank_bp"], c["flank_bins"])
+        a, b = profile(ms, n, co[n], r, cols, L, frac, least, c["profile_bins"], c["flank_bp"], c["flank_bins"], sizes.get(ch, np.inf))
         prof.append(a); edge.append(b)
     D = pd.DataFrame(rows)
-    W = control_windows(ms, {n: co[n] for n in good}, sizes, cols, cfg, c, rng, least)
+    W = control_windows(ms, {n: co[n] for n in good}, taken, sizes, cols, cfg, c, rng, least)
     if len(W) and "fst" in W and "fst" in D:
         w = W[W.state == "COMPUTED"].fst.to_numpy()
         D["share_of_windows_with_fst_at_least"] = [(1 + (w >= x).sum()) / (1 + len(w)) if len(w) and np.isfinite(x) else np.nan for x in D.fst]
+        D["windows_compared"] = len(w)                              # the share cannot be below 1 / (windows + 1)
     return D, W, pd.DataFrame(freq), pd.concat(prof, ignore_index=True) if prof else pd.DataFrame(), pd.DataFrame(edge)
 
 
@@ -334,14 +375,15 @@ def subcluster_tables(I, S, dels, cfg, seed):
             X = q[["pc1", "pc2"]].to_numpy(float)
             raw = inversions.mixture_labels(X, sc)
             lab[g] = (q.individual.astype(str).to_numpy(), merged(X, raw, sc["merge_sd"]))
-            sweep.append(dict(interval=r.interval, genotype=g, individuals=len(q), before_merging=len(set(raw)), **{f"merge_{x:g}_sd": len(set(merged(X, raw, x))) for x in c["merge_sd_sweep"]}))
+            big = len(q) >= sc["min_class"]                           # a smaller class is not searched
+            sweep.append(dict(interval=r.interval, genotype=g, individuals=len(q), before_merging=len(set(raw)) if big else np.nan, **{f"merge_{x:g}_sd": len(set(merged(X, raw, x))) if big else np.nan for x in c["merge_sd_sweep"]}, state="COMPUTED" if big else f"NOT_ASSESSED {{fewer than {sc['min_class']} fish}}"))
         n0, n2 = (len(set(lab[g][1])) for g in (0, 2))
         het = a[a.genotype == 1].individual.astype(str).to_numpy()
         row = dict(interval=r.interval, subclusters_0=n0, subclusters_2=n2, possible=n0 * n2, heterokaryotypes=len(het))
-        m = (dels.chrom == r.chrom) & (dels.pos >= r.start) & (dels.pos <= r.end) if dels is not None else np.zeros(0, bool)
+        m = (dels.chrom == r.chrom) & (dels.pos > r.start) & (dels.pos <= r.end) if dels is not None else np.zeros(0, bool)
         het = [s for s in het if s in six]
         if not m.any() or n0 * n2 < 2 or not het:
-            comb.append(row | dict(state="NOT_ASSESSED {" + ("one possible combination" if n0 * n2 < 2 else "no deletion inside or no heterokaryotype") + "}"))
+            comb.append(row | dict(state="NOT_ASSESSED {" + (f"a class has fewer than {sc['min_class']} fish" if n0 * n2 < 2 and min(len(lab[g][1]) for g in (0, 2)) < sc["min_class"] else "one possible combination" if n0 * n2 < 2 else "no deletion inside or no heterokaryotype") + "}"))
             continue
         G = dels.G[m].astype(float)
         G[G < 0] = np.nan
@@ -357,15 +399,16 @@ def subcluster_tables(I, S, dels, cfg, seed):
         A, B = mean(0), mean(2)
         E = ((A[:, :, None] + B[:, None, :]) / 2).reshape(len(G), -1)      # expected dosage of a fish with one chromosome of each
         k = np.isfinite(E).all(1) & (np.ptp(E, axis=1) >= c["combination_min_contrast"])
-        if k.sum() < c["combination_min_deletions"]:
-            comb.append(row | dict(deletions_used=int(k.sum()), state="NOT_ASSESSED {too few deletions tell the combinations apart}"))
+        apart = min(((np.abs(E[k][:, a] - E[k][:, b]) >= c["combination_min_contrast"]).sum() for a in range(E.shape[1]) for b in range(a)), default=0)      # every pair of combinations must be told apart
+        if apart < c["combination_min_deletions"]:
+            comb.append(row | dict(deletions_used=int(k.sum()), deletions_between_closest_pair=int(apart), state="NOT_ASSESSED {too few deletions tell some combinations apart}"))
             continue
         H = G[k][:, [six[s] for s in het]]
         err = np.stack([np.nanmean((H - E[k][:, [j]]) ** 2, 0) if len(H) else np.zeros(len(het)) for j in range(E.shape[1])])
         fine = np.isfinite(err).all(0)
         best, o = err.argmin(0), np.sort(err, 0)
         n = np.bincount(best[fine], minlength=E.shape[1])
-        row |= dict(deletions_used=int(k.sum()), assigned=int(fine.sum()), realised=int(((n >= 3) & (n >= .1 * fine.sum())).sum()), seen_at_all=int((n > 0).sum()), counts=";".join(f"{j // n2 + 1}x{j % n2 + 1}:{x}" for j, x in enumerate(n)), state="COMPUTED")
+        row |= dict(deletions_used=int(k.sum()), deletions_between_closest_pair=int(apart), assigned=int(fine.sum()), realised=int(((n >= 3) & (n >= .1 * fine.sum())).sum()), seen_at_all=int((n > 0).sum()), counts=";".join(f"{j // n2 + 1}x{j % n2 + 1}:{x}" for j, x in enumerate(n)), state="COMPUTED")
         comb.append(row)
         who += [dict(interval=r.interval, individual=s, subcluster_0=int(best[j] // n2 + 1), subcluster_2=int(best[j] % n2 + 1), error_best=o[0, j], error_second=o[1, j]) for j, s in enumerate(het) if fine[j]]
     return pd.DataFrame(sweep), pd.DataFrame(comb), pd.DataFrame(who)
@@ -378,13 +421,16 @@ def chi2(tab):
     return np.where(E > 0, (tab - E) ** 2 / np.where(E > 0, E, 1), 0).sum((-1, -2))
 
 
+NO_VALUE = ["", "na", "n/a", "nan", "none", "null", "unknown", "missing", "-", "--", "?", ".", "-9", "-99", "-999", "#n/a"]
+
+
 def sample_columns(K, names, meta, family, unrelated, c, seed):
     """karyotype against every usable column of --samples. K fish x interval, NaN missing; meta aligned to the fish"""
     rows, left = [], []
     fam = np.asarray(family, object)
     for col in meta.columns:
         v = meta[col].fillna("").astype(str).str.strip().to_numpy(object)
-        v[np.isin(np.char.lower(v.astype(str)), ["na", "nan", "unknown", "u", ".", "0" if col == "sex" else "na"])] = ""
+        v[np.isin(np.char.lower(v.astype(str)), NO_VALUE + (["0", "u"] if str(col).lower() == "sex" else []))] = ""
         n = pd.Series(v[v != ""]).value_counts()
         big = n[n >= c["min_fish_per_level"]].index.tolist()
         if len(big) < 2 or len(big) > c["max_levels"]:
@@ -400,7 +446,7 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
                 use = np.isfinite(K[:, k]) & (lab >= 0) & (unrelated if kind == "unrelated" else True)
                 g, l, f = K[use, k].astype(int), lab[use], fam[use]
                 if kind == "within_family":                      # labels move only among fish of one family
-                    keep = np.array([x != "" and len(set(l[f == x])) > 1 for x in f], bool) if len(f) else np.zeros(0, bool)
+                    keep = np.array([x != "" and len(set(l[f == x])) > 1 and len(set(g[f == x])) > 1 for x in f], bool) if len(f) else np.zeros(0, bool)
                     g, l, f = g[keep], l[keep], f[keep]
                 row[f"individuals_{kind}"] = len(g)
                 if len(g) < 10 or len(set(g)) < 2 or len(set(l)) < 2:
@@ -420,7 +466,7 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
                 nul = stat(np.einsum("ng,pnl->pgl", one, two[R]))
                 s = float(stat(obs))
                 d = min((obs.sum(1) > 0).sum(), (obs.sum(0) > 0).sum()) - 1
-                row |= {f"cramers_v_{kind}": np.sqrt(chi2(obs) / len(g) / d) if d else np.nan, f"P_{kind}": (1 + (nul >= s - 1e-9).sum()) / (1 + len(nul))}
+                row |= {f"cramers_v_{kind}": np.sqrt((s if kind == "within_family" else chi2(obs)) / len(g) / d) if d else np.nan, f"P_{kind}": (1 + (nul >= s - 1e-9).sum()) / (1 + len(nul))}
                 if kind == "all":
                     row |= {f"frequency_class_2_in_{x}": (obs[1, j] + 2 * obs[2, j]) / (2 * obs[:, j].sum()) if obs[:, j].sum() else np.nan for j, x in enumerate(level)}
             here.append(row)
@@ -430,7 +476,7 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
             q[np.isfinite(p)] = bh(p[np.isfinite(p)])
             for r, x in zip(here, q):
                 r[f"q_{kind}"] = x
-        rows += [r | dict(permutations=c["column_permutations"], state="COMPUTED") for r in here]
+        rows += [r | dict(permutations=c["column_permutations"], state="COMPUTED" if any(np.isfinite(r[f"P_{x}"]) for x in ("all", "unrelated", "within_family")) else "NOT_ASSESSED {one karyotype or one level among the fish with both}") for r in here]
     return pd.DataFrame(rows + left)
 
 
@@ -442,8 +488,12 @@ def write_arrangements(run):
         return []
     os.makedirs(d, exist_ok=True)
     made, layers = [], []
+    keep = run.t.setdefault("arrangements", {})                    # read by the figures
 
     def put(df, name, desc, part):
+        if not len(df.columns):
+            df = pd.DataFrame([dict(state="NOT_ASSESSED {no interval qualified}")])
+        keep[name] = df
         lab, why = maturity.PARTS[part]
         write_tsv(df, os.path.join(d, name + ".tsv"), run.header(desc) + [f"maturity: {lab} {why}"])
         made.append((name, desc, len(df)))
@@ -463,16 +513,19 @@ def write_arrangements(run):
         S = run.t["haplotypes"].get("summary")
         if snps and co:
             ms = max(snps, key=lambda m: (m.flag == "bisnp", m.n))
-            whole = not (ms.flag == "bisnp" and ms.D is not None and run.cfg["genotypes"]["bisnp_step"] > 1) and not any(f[0] == "marker cap" for f in ms.filters)
+            whole = not ((ms.flag == "bisnp" or "beagle" in str(ms.source).lower()) and ms.D is not None and run.cfg["genotypes"]["bisnp_step"] > 1) and not any(f[0] == "marker cap" for f in ms.filters)
             sizes = {ch: max(int(run.genome.get(ch, 0)), int(ms.pos[ms.chrom == ch].max())) for ch in pd.unique(ms.chrom)}
             g = {n: np.where(np.isnan(K[:, k]), -1, K[:, k]).astype(int) for k, n in enumerate(names)}
-            D, Q, Z, P, E = diversity(ms, g, fish, family, co, sizes, run.mask, run.cfg, run.seed, whole)
-            put(D, "diversity", f"Per interval: diversity inside the two homokaryotype classes and divergence between them, per SNP of {ms.name}, beside background, flanks, permuted labels, family-balanced draws and split SNP halves.", "arrangements.diversity")
+            D, Q, Z, P, E = diversity(ms, g, fish, family, co, sizes, run.mask, run.cfg, run.seed, whole, list(run.interval_coords().values()))
+            lost = [x for x in run.intervals.itertuples() if str(x.interval) not in co] if getattr(run, "intervals", None) is not None else []
+            if lost:
+                D = pd.concat([D, pd.DataFrame([dict(interval=str(x.interval), chrom=x.chrom, start=x.start, end=x.end, state="NOT_ASSESSED {no karyotypes: see 06_structural_haplotypes}") for x in lost])], ignore_index=True)
+            put(D, "diversity", f"Per interval: diversity inside the two homokaryotype classes and divergence between them, per SNP of {ms.name}, beside background, flanks, permuted labels, family-balanced draws and split SNP halves. Permuted labels ignore families: when relatives share a karyotype, read balanced_fst (one fish per family) and the control windows instead. share_certain_genotypes: genotypes the reads leave no doubt about; below the set limit theta_W and Tajima's D are withheld.", "arrangements.diversity")
             put(Q, "control_windows", "NEG-: windows of the same length outside the intervals; classes called there by the same local PCA. Compare fst of diversity.tsv with these.", "arrangements.diversity")
             put(Z, "frequency_classes", "SNPs per interval by allele frequency in the two classes; n_difference_x: SNPs whose frequencies differ by at least x.", "arrangements.diversity")
             put(P, "profile", "FST, dXY and diversity along every interval and its flanks.", "arrangements.diversity")
             put(E, "edge_interior", "Outer 10 % at each end against the central half.", "arrangements.diversity")
-            layers.append(("diversity, windows, frequency classes, profile", "RUN", f"{int((D.state == 'COMPUTED').sum())} of {len(D)} intervals"))
+            layers.append(("diversity, windows, frequency classes, profile", "RUN" if (D.state == "COMPUTED").any() else "NOT_ASSESSED", f"{int((D.state == 'COMPUTED').sum())} of {len(D)} intervals"))
         else:
             layers.append(("diversity, windows, frequency classes, profile", "NOT_RUN", "no SNP input" if co else "no interval with coordinates"))
         I = run.t["haplotypes"].get("per_individual")
@@ -490,7 +543,7 @@ def write_arrangements(run):
             U = run.t["relatedness"].get("unrelated")
             un = np.isin(fish, U.individual.astype(str)) if U is not None else np.zeros(len(fish), bool)
             T = sample_columns(K, names, meta.drop_duplicates("id").set_index("id").reindex(fish), family, un, c, run.seed)
-            put(T, "sample_columns", "Karyotype against each column of --samples: Cramer's V, permutation P and Benjamini-Hochberg q over the intervals of a column; all fish, unrelated fish, and labels permuted inside families.", "arrangements.sample_columns")
+            put(T, "sample_columns", "Karyotype against each column of --samples: Cramer's V, permutation P and Benjamini-Hochberg q over the intervals of a column; all fish, unrelated fish, and labels permuted inside families. P_all and q_all are too small when both follow the family: read the unrelated and within-family columns.", "arrangements.sample_columns")
             layers.append(("sample columns", "RUN", ""))
         else:
             layers.append(("sample columns", "NOT_RUN", "--samples not given or without a second column"))

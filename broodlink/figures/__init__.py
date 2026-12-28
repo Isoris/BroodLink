@@ -15,7 +15,7 @@ import os
 import pandas as pd
 
 from ..io import detail, log, write_tsv
-from . import barcode_genes, deletion_paths, generic, kinship, parent_barcode, pcr, relatedness, shared_parent, style
+from . import arrangements, barcode_genes, deletion_paths, generic, kinship, parent_barcode, pcr, relatedness, shared_parent, style
 
 # (name, function, step whose tables it needs, "house" = style set by the figure itself)
 FIGURES = [
@@ -41,6 +41,13 @@ FIGURES = [
     ("pcr_assay", pcr.fig_assay, "pcr"),
     ("pcr_simulated_gels", pcr.fig_gels, "pcr"),
     ("pcr_primer_schematic", pcr.fig_schematic, "pcr"),
+    # folders arrangements/ and structural_variants/
+    ("arrangement_diversity", arrangements.fig_diversity, "families"),
+    ("arrangement_profiles", arrangements.fig_profile, "families"),
+    ("arrangement_subclusters", arrangements.fig_subclusters, "families"),
+    ("structural_variant_map", arrangements.fig_genome_map, "families"),
+    ("shared_deletions", arrangements.fig_shared, "families"),
+    ("structural_variants", arrangements.fig_variants, "families"),
 ]
 FIRST_NUMBER = 0
 

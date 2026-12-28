@@ -285,7 +285,8 @@ arrangements:
   run: true  # false: do not write the folder
   min_fish: 5  # per homokaryotype class: fish with reads at a SNP, smallest number and share
   min_share_called: 0.5
-  min_snps: 50  # SNPs inside an interval
+  min_snps: 50  # SNPs inside an interval with reads in enough fish
+  min_certain_genotypes: 0.5  # genotypes within 0.02 of 0, 1 or 2 copies; below this share theta_W and Tajima's D are withheld
   balanced_draws: 200  # draws of one fish per family, equal numbers in both classes
   permutations: 20  # class labels permuted among the homokaryotypes
   background_snps: 20000  # SNPs outside every interval (seeded sample); an interval uses those of the other chromosomes
@@ -310,13 +311,27 @@ structural_variants:
   decay_max_markers: 20000  # seeded samples above these
   decay_max_pairs: 30000
   decay_distances_bp: [1000, 10000, 50000, 100000, 250000, 500000]
+  decay_far_bp: 5000000  # reference on one chromosome: calls at least this far apart
   link_af_min: 0.02
   link_af_classes: [0.2, 0.1, 0.05]
   link_af_drawn: 0.1
   link_max_missing: 0.3  # fish left out of a chromosome; fit of the offspring genotypes to a cross
   link_genotype_error: 0.02
+  link_fit_rule: published  # published (likelihood of the genotypes one by one, as in the original study) or exact (exact multinomial test, stricter)
   link_null_pairs: 40  # a family below this share of the median count of fitting deletions is not scored
   link_min_coherent_share: 0.5
+  block_reach_bp: 500000
+  block_thresholds: [0.7, 0.8, 0.9]
+  block_threshold: 0.8
+  block_locus_r: 0.8
+  block_cut_r: 0.7            # average-linkage cut of the joined calls
+  block_sign_flips: 999
+  compare_overlap: [0.5, 0.8]
+  compare_insertion_bp: 100
+  sharing_af_floors: [0.02, 0.05, 0.1]
+  sharing_min_carriers: [1, 2]
+  concordance_min_family: 5
+  concordance_draws: 2000
 # folder heldout/: families and links tested on markers that did not build them (rules and numbers of draws of the original study)
 heldout:
   run: true                                  # false: do not write the folder

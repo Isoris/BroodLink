@@ -15,7 +15,11 @@ New (28 December 2026)
   arrangements with background, flanks, permuted labels, balanced draws, split SNP halves and control windows; frequency classes;
   profiles; sub-cluster sweep and combinations; karyotype against the columns of `--samples`.
 - Folder `structural_variants/` (`broodlink variants`): catalogue, size classes, sequence per fish, linkage by distance, rare
-  deletions shared by the two families of a link.
+  deletions shared by the two families of a link; blocks of linked calls; genotypes that fit no cross; concordance of full sibs;
+  settings of the sharing score; fish lost at each limit of missing genotypes.
+- `--compare-vcf`: agreement of a second structural-variant caller with the first, by size and per fish.
+- Figures 19 to 24: arrangements, sub-clusters, map of structural variants, shared deletions, structural variants.
+- One VCF per chromosome can be given: the files are joined into one marker set.
 - Folder `heldout/`, written by every run (`broodlink heldout` rewrites it alone): families, two-edge paths and links tested on
   markers that did not build them, each beside its null (halves of two families, pseudo-chains, wrong edges).
 - `--roh` and the folder `roh/`: F_ROH per fish and chromosome on two denominators, length classes, share of each interval
@@ -24,6 +28,21 @@ New (28 December 2026)
 - Second try at a relaxed threshold for intervals without a deletion marker (`marker_tier`,
   `pcr.selection.relaxed_frequency_difference`; null switches it off). A run can therefore return more primer pairs
   than before; the pairs at the main threshold do not change.
+
+Fixed after an independent check of the new folders (28 December 2026)
+
+- A cohort without any family runs to the end (it stopped in the audit).
+- Fish named 001 are found in the relatedness and depth tables.
+- Intervals that share one name in `--inversions` get their coordinates added to the name (their karyotypes were mixed).
+- Allele frequencies of the arrangement classes are maximum-likelihood values. Mean dosages overstated diversity and hid fixed
+  differences at low coverage. Tajima's D and theta are withheld when fewer than half of the genotypes are certain.
+- An interval counts as assessed only with enough SNPs that have reads; intervals without karyotypes keep a row; control windows
+  avoid every interval of the run.
+- The jackknife value of FST is called `fst_spread_along_interval`: it is not a standard error.
+- Cramer's V within families is computed within families. Sub-cluster combinations need deletions that tell every pair apart.
+- "Above 95 % of unlinked pairs" needs at least 19 pairs; without audit scores the pairs are matched on family size.
+- `structural_variants.link_fit_rule: exact` offers an exact test of the offspring ratio; the default is the published rule.
+- Codes such as N/A, -9 and ? in `--samples` are missing values.
 
 Fixed after an independent check of `broodlink plan` (28 December 2026)
 

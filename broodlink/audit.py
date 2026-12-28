@@ -80,7 +80,7 @@ def gate1_scores(ms, fam_members, pairs, cfg, seed):
         base = (pri * LA).sum(1) * (pri * LB).sum(1)
         both = np.einsum("sp,sq,spq->s", pri, pri, CA * CB)
         rows.append({"unit_a": x, "unit_b": y, "LLR_one": _mean_llr(one, base), "LLR_both": _mean_llr(both, base)})
-    return pd.DataFrame(rows), int(G.shape[0])
+    return pd.DataFrame(rows, columns=None if rows else ["unit_a", "unit_b", "LLR_one", "LLR_both"]), int(G.shape[0])
 
 
 def sharing(ms, fam_members, pairs, cfg):

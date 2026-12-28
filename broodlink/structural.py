@@ -5,6 +5,7 @@ per_fish           calls and sequence carried by each fish, share of missing gen
 linkage_decay      |r| between two calls by distance, outside the intervals, beside calls on other chromosomes and shuffled fish
 shared_per_link    rare deletions that fit a cross in both families of a link, per allele-frequency class and per chromosome, beside pairs of
                    families that are not linked. Common deletions are shared by any two families: only the rare classes say something.
+linkage_blocks, caller_agreement, cross_misfit, sharing_settings, sibling_concordance, missing_cutoffs: see sv_checks.py
 
 Counts describe the calls given, not the true number of variants."""
 from __future__ import annotations
@@ -56,8 +57,8 @@ def per_fish(sets):
     out = []
     for ms in sets:
         n = np.nan_to_num(lengths(ms))
-        out.append(pd.DataFrame(dict(individual=ms.samples, marker_set=ms.name, marker_class=ms.klass, calls_carried=(ms.G > 0).sum(0), heterozygous=(ms.G == 1).sum(0), homozygous=(ms.G == 2).sum(0),
-                                     sequence_bp=n @ (ms.G > 0), genotypes_missing=(ms.G < 0).mean(0))))
+        out.append(pd.DataFrame(dict(individual=ms.samples, marker_set=ms.name, marker_class=ms.klass, calls_carried=(ms.G > 0).sum(0), carried_without_length=np.isnan(lengths(ms)) @ (ms.G > 0), heterozygous=(ms.G == 1).sum(0), homozygous=(ms.G == 2).sum(0),
+                                     sequence_bp=np.where((np.isfinite(lengths(ms)) @ (ms.G > 0) > 0) | ((ms.G > 0).sum(0) == 0), n @ (ms.G > 0), np.nan), genotypes_missing=(ms.G < 0).mean(0))))
     return pd.concat(out, ignore_index=True)
 
 
@@ -119,10 +120,12 @@ def linkage_decay(ms, inside, fish, c, seed):
         m = (gap > a) & (gap <= b)
         add(f"{max(a, 0):,}-{b:,} bp", i[m], j[m])
     i, j = rng.integers(0, len(k), (2, 4 * c["decay_max_pairs"]))
-    far = (ch[i] == ch[j]) & (np.abs(pos[i] - pos[j]) >= 5_000_000)
-    add("same chromosome, at least 5 Mb", i[far], j[far])
+    far = (ch[i] == ch[j]) & (np.abs(pos[i] - pos[j]) >= c["decay_far_bp"])
+    add(f"same chromosome, at least {c['decay_far_bp'] / 1e6:g} Mb", i[far], j[far])
     m = ch[i] != ch[j]
     add("different chromosomes", i[m], j[m])
+    if not m.any():                                               # one chromosome: any two calls
+        m = i != j
     for x in range(len(X)):                                       # NEG-: every call gets its own order of the fish
         p = rng.permutation(X.shape[1])
         X[x], ok[x] = X[x, p], ok[x, p]
@@ -131,8 +134,9 @@ def linkage_decay(ms, inside, fish, c, seed):
 
 
 # ------------------------------------------------------------------ deletions shared by the two families of a link
-def fit_probability(n0, n1, n2, err):
-    """exact P of a genotype count at most as likely as the observed one, under the best parental cross"""
+def fit_probability(n0, n1, n2, err, rule="published"):
+    """P that a family of the best-fitting cross gives a genotype count that fits no better. rule published: fit = likelihood of the genotypes one by one, as in the original
+    study (a 1:1 cross then never misfits by its ratio, only by an impossible genotype); exact: probability of the count (exact multinomial test)"""
     P = []
     for a, b in CROSS:
         x, y = a / 2, b / 2
@@ -145,7 +149,9 @@ def fit_probability(n0, n1, n2, err):
     i, j = i[i + j <= n], j[i + j <= n]
     k = n - i - j
     ll = i * best[0] + j * best[1] + k * best[2]
-    return float(np.exp(f[n] - f[i] - f[j] - f[k] + ll)[ll <= n0 * best[0] + n1 * best[1] + n2 * best[2] + 1e-9].sum())
+    full = f[n] - f[i] - f[j] - f[k] + ll
+    fit = full if rule == "exact" else ll
+    return float(np.exp(full)[fit <= fit[(i == n0) & (j == n1)][0] + 1e-9].sum())
 
 
 def coherent(G, chrom, members, used, c):
@@ -167,7 +173,7 @@ def coherent(G, chrom, members, used, c):
             for x, t in zip(k, map(tuple, N)):
                 if t[1] + t[2] and sum(t) >= 3:
                     if t not in seen:
-                        seen[t] = fit_probability(*t, c["link_genotype_error"]) >= .05
+                        seen[t] = fit_probability(*t, c["link_genotype_error"], c["link_fit_rule"]) >= .05
                     r[x] = seen[t]
         out[f] = r
     return out, af
@@ -192,8 +198,9 @@ def shared_per_link(ms, members, links, scores, c, linked, min_n):
             continue
         s = score.get(frozenset((a, b)))
         near = sorted(free, key=lambda p: abs(score.get(frozenset(p), np.inf) - s))[:c["link_null_pairs"]] if s is not None else free[:]
-        if s is None and len(near) > c["link_null_pairs"]:
-            near = [near[x] for x in np.linspace(0, len(near) - 1, c["link_null_pairs"]).astype(int)]
+        if s is None:                                             # no score: pairs of families of the most similar sizes
+            z = np.log(sorted((len(mem[a]), len(mem[b]))))
+            near = sorted(free, key=lambda p: np.abs(np.log(sorted((len(mem[p[0]]), len(mem[p[1]])))) - z).sum())[:c["link_null_pairs"]]
         both = C[a] & C[b]
         scored = enough(a) and enough(b)
         why = "COMPUTED" if scored and len(near) >= 5 else "NOT_ASSESSED {" + ("too few unlinked pairs" if scored else "a family has too few usable fish") + "}"
@@ -203,7 +210,7 @@ def shared_per_link(ms, members, links, scores, c, linked, min_n):
             med = np.median(n) if len(n) else np.nan
             o = int((both & m).sum())
             rows.append(dict(family_a=a, family_b=b, link_status=status, allele_frequency=name, shared=o, null_median=med, null_95=np.percentile(n, 95) if len(n) else np.nan, ratio_to_null=o / med if why == "COMPUTED" and med else np.nan,
-                             above_null_95=(o > np.percentile(n, 95)) if why == "COMPUTED" else "", null_pairs=len(near), null_is="nearest in LLR_one" if s is not None else "spread over the unlinked pairs", coherent_a=int(C[a].sum()), coherent_b=int(C[b].sum()), state=why))
+                             above_null_95=(o > np.percentile(n, 95)) if why == "COMPUTED" and len(n) >= 19 else "", share_of_null_at_least=(1 + (n >= o).sum()) / (1 + len(n)) if why == "COMPUTED" else np.nan, null_pairs=len(near), null_is="nearest in LLR_one" if s is not None else "nearest in family sizes", coherent_a=int(C[a].sum()), coherent_b=int(C[b].sum()), state=why))
         m = af <= middle
         for ch in chroms:
             h = m & (ms.chrom == ch)
@@ -220,8 +227,10 @@ def write_structural(run):
         return []
     os.makedirs(d, exist_ok=True)
     made, layers = [], []
+    keep = run.t.setdefault("structural_variants", {})             # read by the figures
 
     def put(df, name, desc, part):
+        keep[name] = df
         lab, why = maturity.PARTS[part]
         write_tsv(df, os.path.join(d, name + ".tsv"), run.header(desc) + [f"maturity: {lab} {why}"])
         made.append((name, desc, len(df)))
@@ -247,17 +256,46 @@ def write_structural(run):
             T.insert(0, "marker_set", ms.name)
             out.append(T)
         if out:
+            from . import sv_checks as X
+            use = [m for m in sets if m.klass in ("DEL", "DUP") and has_reference_genotypes(m)]
+            inside = np.concatenate([np.any([(m.chrom == ch) & (m.pos <= e) & (np.maximum(m.end, m.pos) > s) for ch, s, e in co.values()] or [np.zeros(m.n, bool)], axis=0) for m in use])
+            fam = run.t["families"]["membership"].family.astype(str).tolist()
+            real = set(run.t["families"]["families"].family.astype(str)) if len(run.t["families"]["families"]) else set()
+            P, Q = X.blocks(use, inside, fish, [f if f in real else "" for f in fam], c, run.seed)
+            put(P, "linkage_blocks_by_threshold", "Blocks of co-varying calls outside the intervals at several thresholds, beside the count with the fish shuffled within each call. The number follows the threshold: it is not a count of events.", "structural.blocks")
+            put(Q, "linkage_blocks", f"The blocks at |r| >= {c['block_threshold']:g}: at least 3 calls at 2 loci, starts within {c['block_reach_bp']:,} bp of another call of the block.", "structural.blocks")
             put(pd.concat(out, ignore_index=True), "linkage_decay", "Absolute correlation of dosages between two calls by distance, calls outside the intervals, minor allele frequency at least 0.05.", "structural.linkage_decay")
         layers.append(("linkage decay", "RUN" if out else "NOT_RUN", "" if out else "no deletion or duplication input with reference genotypes"))
+        from . import sv_checks as X
+        F = run.t["families"]["families"]
+        M = run.t["families"]["membership"]
+        mem = {f: M.individual[M.family.astype(str) == f].astype(str).tolist() for f in (sorted(set(F.family.astype(str))) if len(F) else [])}
+        put(X.missing_cutoffs(sets, {s for v in mem.values() for s in v}), "missing_cutoffs", "Individuals whose share of missing genotypes is above each limit.", "structural.checks")
+        other = getattr(run, "compare_sets", [])
+        if other:
+            P, Q = X.caller_agreement(sets, other, c)
+            if len(P):
+                put(P, "caller_agreement", "Calls matched by the best call of the same class in --compare-vcf. Overlap = shared bases / longer call; insertions: shorter / longer inserted length, starts close together. Both callers read the same reads: agreement is not proof.", "structural.callers")
+                put(Q, "caller_agreement_per_fish", "Carriers of the matched calls in both files, per individual.", "structural.callers")
+            layers.append(("caller agreement", "RUN" if len(P) else "NOT_RUN", "" if len(P) else "no variant class in both files"))
+        else:
+            layers.append(("caller agreement", "NOT_RUN", "no second caller (--compare-vcf)"))
+        full = [m for m in sets if m.klass == "DEL" and has_reference_genotypes(m)]
+        if full and mem:
+            big = max(full, key=lambda m: m.n)
+            P, V, Z = X.cross_misfit(big, mem, c, run.cfg["audit"]["min_family_size"])
+            put(P, "cross_misfit_per_family", "Deletions whose offspring genotypes fit no parental cross (exact P < 0.05 at the set genotype error; about 5 % or less are expected by chance).", "structural.checks")
+            put(V, "cross_misfit_in_several_families", "Deletions that misfit in at least two families: likely wrong genotypes, not good markers.", "structural.checks")
+            put(Z, "cross_misfit_distribution", "Families in which a deletion misfits, beside the count expected if families misfit independently.", "structural.checks")
+            put(X.sibling_concordance(big, mem, c, run.seed), "sibling_concordance", "Same genotype among full sibs, per family and chromosome, beside random sets with one fish per other family.", "structural.checks")
+            layers.append(("fit to a cross, sibling concordance", "RUN", ""))
+        else:
+            layers.append(("fit to a cross, sibling concordance", "NOT_RUN", "no family" if full else "no deletion input with reference genotypes"))
         N = run.t.get("network", {}).get("links")
         dl = [m for m in sets if m.klass == "DEL" and has_reference_genotypes(m)]
         if N is None or not len(N) or not dl:
             layers.append(("deletions shared per link", "NOT_RUN", "no link between families" if dl else "no deletion input with reference genotypes"))
         else:
-            F = run.t["families"]["families"]
-            real = set(F.family.astype(str))
-            M = run.t["families"]["membership"]
-            mem = {f: M.individual[M.family.astype(str) == f].astype(str).tolist() for f in sorted(real)}
             a, b = ("family_a", "family_b") if "family_a" in N else ("unit_a", "unit_b")
             st = "link_status" if "link_status" in N else "status"
             links = list(zip(N[a].astype(str), N[b].astype(str), N[st].astype(str) if st in N else [""] * len(N)))
@@ -266,9 +304,12 @@ def write_structural(run):
             L, H = shared_per_link(max(dl, key=lambda m: m.n), mem, links, E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"])
             put(L, "shared_deletions_per_link", "Deletions whose genotypes fit a cross in both families of a link, by allele frequency, beside pairs of families without a link. Not evidence of its own: the links were found in the same fish.", "structural.shared_per_link")
             put(H, "shared_deletions_per_link_and_chromosome", f"The same per chromosome, allele frequency at most {c['link_af_drawn']:g}.", "structural.shared_per_link")
+            put(X.sharing_settings(max(dl, key=lambda m: m.n), mem, [x for x in links if x[2] != "rejected"], E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"]), "sharing_settings",
+                "Link x chromosome cells whose sharing of deletions is above unlinked pairs, under every combination of settings.", "structural.checks")
             layers.append(("deletions shared per link", "RUN", ""))
     write_tsv(pd.DataFrame(layers, columns=["layer", "state", "note"]), os.path.join(d, "layers.tsv"), run.header("Layers of this folder; a layer that did not run names the missing input."))
     with open(os.path.join(d, "README.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(f"BroodLink {__version__} - structural variants\n\n{__doc__}\n\n" + "".join(f"{n}.tsv\n  {t}\n  rows: {k}\n\n" for n, t, k in made))
+    keep["layers"] = pd.DataFrame(layers, columns=["layer", "state", "note"])
     detail(f"structural_variants/ ({len(made)} tables)")
     return made

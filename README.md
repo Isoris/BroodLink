@@ -142,7 +142,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (136 tests; the unit tests alone,
+Run the tests with `pip install pytest && pytest` (159 tests; the unit tests alone,
 `pytest tests/test_units.py`, take under a minute). The 21 tests that need the full example run with
 every figure are left out by default: `pytest -m slow`.
 
@@ -201,7 +201,7 @@ broodlink_out/
   exports/ (PLINK .fam, covariates, kinship matrices, karyotype VCF, long feature table, frequencies per group)
   START_HERE.html (0.3.0.dev0: which fish to cross with which; opens in a browser, no internet needed)
   arrangements/ (0.3.0.dev0: diversity, divergence and sub-clusters of the two arrangements of every inversion)
-  structural_variants/ (0.3.0.dev0: catalogue, linkage by distance, rare deletions shared per link)
+  structural_variants/ (0.3.0.dev0: catalogue, linkage and blocks, rare deletions shared per link, checks, second caller)
   heldout/ (0.3.0.dev0: families and links tested on markers that did not build them)
   roh/ (0.3.0.dev0: F_ROH and intervals inside runs of homozygosity, with --roh)
   breeding/ (0.3.0.dev0: every pair, pairing plans, component markers with microsatellites, diversity, sampling, marker priority)
@@ -276,7 +276,7 @@ How to use the files: [MANUAL.md](MANUAL.md), section 6.
 | 7 Family effect | eta squared per marker class against permuted family labels; frequency-matched SNPs as the reference level | genotypes, families | extracted | reproduced (0.585 / 0.528 / 0.602) |
 | 8 Concordance | kinship (GRM, written out) per marker class within and between families: AUC, recovery, bootstrap intervals over families; SNPs outside SV regions as a separate class | genotypes, families | extracted | reproduced, intervals included |
 | 9 PCR markers | per structural haplotype: deletions inside it screened (allele-frequency difference between the homokaryotype classes >= 0.90, heterokaryotypes at 0.30-0.70, length <= 1.8 kb), one flanking primer pair on the first designable candidate, checks, in-silico PCR with `--reference`, simulated gels | step 6a genotypes, deletion genotypes, and sequence: split-read consensus in the SV VCF (DELLY) and / or `--reference` | screening rules reimplemented from the published screening table; design = Primer3 with settings recovered by reproducing the published primers (the design script was not found); fallback routine extracted from the later deletion toolkit | screening table reproduced row for row (4,771 deletions, 239 diagnostic and gel-resolvable); 33 of 35 published primer pairs returned exactly when given the published deletions, 30 of 35 from BroodLink's own choice (32 same deletions); in-silico design only |
-| Reports | statistics with definitions, run report with capability table, Methods text, tables, 19 figures (13 are ports of the published figures), tracks | | new; figures ported from the original scripts | runs |
+| Reports | statistics with definitions, run report with capability table, Methods text, tables, 25 figures (13 are ports of the published figures), tracks | | new; figures ported from the original scripts | runs |
 
 What changes with the inputs (the run report states it for every run):
 
@@ -329,7 +329,7 @@ A panel whose input is absent is left out (for example the biSNP panels without 
 | ![augmentation](docs/figures/fig11_barcode_deletion_augmentation.png) Barcode of a shared parent with deletion evidence | ![funnel](docs/figures/fig13_funnel_to_unsampled_parent.png) Funnel from offspring relationships to an unsampled parent |
 | ![genes](docs/figures/fig12_barcode_gene_level.png) Barcode at gene level (needs `--genes`) | ![deletions](docs/figures/fig14_deletion_genotypes_linked_families_chain1_F7.png) Deletion genotypes along linked families |
 
-All 19: [docs/figures/](docs/figures/) (`fig16` to `fig18` are the PCR-marker figures). `fig01` to `fig05` (QC panels, PC1 against
+The first 19: [docs/figures/](docs/figures/) (`fig16` to `fig18` are the PCR-marker figures). `fig01` to `fig05` (QC panels, PC1 against
 heterozygosity per interval, the scan, tag variants, the barcode of every parent) have no
 published counterpart.
 
@@ -413,6 +413,8 @@ size below 4 lets more pairs reach "supported". No default was tuned on these re
 - **Scan candidates are unvalidated.** On the original cohort the deletion scan alone
   overlapped 8 of the 41 published intervals and proposed 23 others. Default SNP windows (100
   SNPs) need dense data; small genomes or sparse SNPs are skipped with a note.
+- **All fish are taken as one generation,** the current one. The run warns when pairs look like parent and
+  offspring; it does not sort fish into generations.
 - **Tested on two data sets.** One generation, diploid, one population. Not tested on
   multi-generation pedigrees, strong population structure, inbred lines or polyploids.
   Performance: 216 individuals with 20,000 deletions and 20,000 permutations run in about 20

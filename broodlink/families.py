@@ -61,7 +61,7 @@ def reconstruct(R, ids, cfg, given=None):
     for x in sorted(set(ids) - infam):
         rows.append({"individual": x, "unit": f"S_{x}", "family": "unassigned", "membership": "unassigned", "family_size": 1})
     M = pd.DataFrame(rows).sort_values("individual").reset_index(drop=True)
-    F = pd.DataFrame(fam_rows)
+    F = pd.DataFrame(fam_rows, columns=["family", "n", "n_pairs", "n_pairs_full_sib", "closure", "status", "n_core", "n_with_first_degree_link_outside", "min_theta", "median_theta"])
     info = {"has_k2": has_k2, "n_full_sib_edges": len(FS), "n_first_degree_pairs": len(FD),
             "edge_rule": (f"theta >= {f['theta_min']} and k2 >= {f['k2_min']}" if has_k2 else
                           f"kinship >= {f['theta_min']} alone (no k2 can be estimated from a GRM)"),

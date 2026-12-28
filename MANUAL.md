@@ -122,6 +122,9 @@ capability table that says for each step whether it ran in a benchmarked mode.
 | How different are the two arrangements of an inversion, and is that more than any window of the genome shows? | `arrangements/diversity.tsv`, `arrangements/control_windows.tsv` |
 | Does an inversion follow sex, batch or another column of my sample sheet? | `arrangements/sample_columns.tsv` |
 | How many structural variants does each fish carry? | `structural_variants/per_fish.tsv` |
+| Do two variant callers agree (with `--compare-vcf`)? | `structural_variants/caller_agreement.tsv` |
+| Which deletions have genotypes that fit no parents in several families? | `structural_variants/cross_misfit_in_several_families.tsv` |
+| Pictures of the arrangements and structural variants | `figures/fig19` to `fig24` |
 | Which fish to cross? | `START_HERE.html`; every pair: `breeding/crossing_pairs.tsv` |
 | Primer pairs | `10_pcr_markers/pcr_primers.tsv`, `pcr_primer_order_list.tsv`; `marker_tier` = relaxed is a weaker marker |
 | Primer pairs on insertions | `10_pcr_markers/pcr_insertion_primers.tsv`; read `evidence` first (5.1) |
@@ -237,7 +240,7 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # default suite, 136 tests
+pip install pytest && pytest                 # default suite, 159 tests
 pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
 pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute

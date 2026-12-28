@@ -149,7 +149,7 @@ def genotype_matrix(X, het, samples, unrel, fam_of, cfg, seed):
 
 
 def snp_block(ms, chrom, start, end):
-    m = (ms.chrom == chrom) & (ms.pos >= start) & (ms.pos <= end)
+    m = (ms.chrom == chrom) & (ms.pos > start) & (ms.pos <= end)
     X = ms.dosage()[m]
     G = ms.G[m]
     with np.errstate(invalid="ignore", divide="ignore"):

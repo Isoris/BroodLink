@@ -79,7 +79,7 @@ def test_POS_and_NEG_intervals(planted):
     assert f[[c for c in F if c.startswith("n_") and "difference" not in c]].sum() == f.snps
     p = P[P.interval == "inv"]
     assert (p.place == "inside").sum() == 40 and p[p.place == "inside"].fst.mean() > .3 and abs(p[p.place != "inside"].fst.mean()) < .05
-    assert p[p.place == "inside"].snps.sum() == i.snps and 0 < i.fst_se_jackknife < .1
+    assert p[p.place == "inside"].snps.sum() == i.snps and 0 < i.fst_spread_along_interval < .1
     away = W[(W.chrom == "c1")]
     assert ((away.end <= 500_000 - 0) | (away.start >= 1_500_000)).all()
 
@@ -148,7 +148,7 @@ def test_catalogue_counts():
     C, Z = V.catalogue([ms])
     assert C.iloc[0][["calls", "calls_with_length", "total_bp", "carried_by_none"]].tolist() == [3, 2, 2300, 1] and Z.calls.sum() == 2
     P = V.per_fish([ms]).set_index("individual")
-    assert P.sequence_bp.tolist() == [0, 300, 300] and P.homozygous.tolist() == [0, 0, 1] and P.calls_carried.tolist() == [1, 2, 2]
+    assert np.isnan(P.sequence_bp[0]) and P.sequence_bp.tolist()[1:] == [300, 300] and P.carried_without_length.tolist()[0] == 1 and P.homozygous.tolist() == [0, 0, 1] and P.calls_carried.tolist() == [1, 2, 2]
 
 
 def test_linkage_decay_on_planted_blocks():
@@ -194,7 +194,7 @@ def test_every_run_writes_both_folders(named_run):  # noqa: F811
     for folder, files in (("arrangements", ("diversity", "control_windows", "frequency_classes", "profile", "edge_interior", "subcluster_merge_sweep", "subcluster_combinations", "sample_columns")),
                           ("structural_variants", ("catalogue", "size_classes", "per_fish", "linkage_decay", "shared_deletions_per_link", "shared_deletions_per_link_and_chromosome"))):
         L = read(out, f"{folder}/layers.tsv")
-        assert (L.state == "RUN").all(), L.to_string()
+        assert (L[L.layer != "caller agreement"].state == "RUN").all(), L.to_string()
         for f in files:
             assert len(read(out, f"{folder}/{f}.tsv")), f
     D = read(out, "arrangements/diversity.tsv")

@@ -519,7 +519,30 @@ def read_intervals_bed(path):
                          "tier_supplied": f[4] if len(f) > 4 else ""})
     if not rows:
         raise InputError(f"no interval in {os.path.basename(path)}")
-    return pd.DataFrame(rows)
+    d = pd.DataFrame(rows).drop_duplicates(["interval", "chrom", "start", "end"]).reset_index(drop=True)
+    twice = d.interval.duplicated(keep=False)                     # e.g. every row called "inversion": the name alone does not tell them apart
+    if twice.any():
+        d.loc[twice, "interval"] = d.interval[twice] + "_" + d.chrom[twice] + ":" + d.start[twice].astype(str) + "-" + d.end[twice].astype(str)
+        log(f"--inversions: {int(twice.sum())} rows share a name with another row; chrom:start-end was added to their names")
+    return d
+
+
+def join_chromosome_files(sets):
+    """one file per chromosome: marker sets of the same class, option and individuals that share no chromosome become one set"""
+    out = []
+    for m in sets:
+        for k, o in enumerate(out):
+            if (o.klass, o.flag, o.D is None) == (m.klass, m.flag, m.D is None) and set(o.samples) == set(m.samples) and not set(o.chrom) & set(m.chrom):
+                n = m.subset_samples(o.samples)
+                c = [np.concatenate([getattr(o, x), getattr(n, x)]) for x in ("chrom", "pos", "end", "ids")]
+                s = np.lexsort((c[1], c[0].astype(str)))
+                j = MarkerSet(o.name, o.klass, o.flag, o.source, o.samples, *(x[s] for x in c), np.vstack([o.G, n.G])[s], None if o.D is None else np.vstack([o.D, n.D])[s],
+                              o.filters + n.filters, list(dict.fromkeys(o.notes + n.notes)), {**o.cons, **n.cons}, {**o.ins, **n.ins})
+                out[k] = j
+                break
+        else:
+            out.append(m)
+    return out
 
 
 # --------------------------------------------------------------------------- relatedness
@@ -536,7 +559,7 @@ def _std_rel(df, src):
 
 def read_relatedness_file(path, sample_names=None):
     base = os.path.basename(path)
-    d = pd.read_csv(path, sep=r"\s+" if path.endswith((".kin", ".kin0")) else "\t")
+    d = pd.read_csv(path, sep=r"\s+" if path.endswith((".kin", ".kin0")) else "\t", dtype={x: str for c in ("id1", "id2", "ida", "idb") for x in (c, c.upper(), c.capitalize(), c[:2] + c[2:].upper())}, keep_default_na=True)      # a fish may be called 001
     cols = {c.lower(): c for c in d.columns}
     if "theta" in cols and ("j7" in cols or "ida" in cols or ("a" in cols and "b" in cols)):
         if "ida" in cols:
@@ -610,6 +633,11 @@ def read_samples(path):
         d = d.iloc[1:].reset_index(drop=True)
     else:
         d.columns = ["id"] + [f"col{i}" for i in range(1, d.shape[1])]
+    n, names = {}, []
+    for c in d.columns:                                           # a repeated column name gets a number
+        n[c] = n.get(c, 0) + 1
+        names.append(c if n[c] == 1 else f"{c}_{n[c]}")
+    d.columns = names
     return d
 
 
@@ -636,7 +664,8 @@ def read_depth(path):
             elif t.shape[1] >= 3 and t.shape[0] > 0:               # samtools depth: chrom pos depth
                 rows.append({"id": sample, "depth_assembly": float(pd.to_numeric(t.iloc[:, 2], errors="coerce").mean()), "depth_mask": np.nan})
         return pd.DataFrame(rows)
-    t = pd.read_csv(path, sep="\t")
+    t = pd.read_csv(path, sep="\t", dtype={0: str})
+    t[t.columns[0]] = pd.read_csv(path, sep="\t", dtype=str, usecols=[0]).iloc[:, 0]      # a fish may be called 001
     cols = {c.lower(): c for c in t.columns}
     out = pd.DataFrame({"id": t.iloc[:, 0].astype(str)})
     mk = [c for c in cols if "mask" in c or "callable" in c]

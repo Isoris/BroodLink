@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, maturity, audit, barcode, concordance, families, family_effect, inversions, network, nomination, opposite, qc, relatedness
-from .io import (InputError, MarkerSet, detail, expand, log, read_beagle, read_depth, read_fai, read_haplotypes,
+from .io import (InputError, MarkerSet, detail, expand, join_chromosome_files, log, read_beagle, read_depth, read_fai, read_haplotypes,
                  read_intervals_bed, read_relatedness, read_samples, read_variants, sniff, write_tsv)
 from .mask import apply_mask, build_mask
 
@@ -212,6 +212,10 @@ class Run:
                 for m in new:
                     detail(f"  {m.name}: {m.n:,} markers x {len(m.samples)} samples")
                 sets += new
+        n_files = len(sets)
+        sets = join_chromosome_files(sets)
+        if len(sets) < n_files:
+            self.note(f"{n_files} marker sets with the same individuals on different chromosomes were joined into {len(sets)}")
         self.R_given, self.rel_info = (None, None)
         if a.relatedness:
             names = self.samples_meta.id.tolist() if self.samples_meta is not None else None
@@ -241,6 +245,10 @@ class Run:
             from .pcr import Fasta
             self.reference = Fasta(a.reference)
             detail(f"--reference: {len(self.reference.index)} sequences, {sum(v[0] for v in self.reference.index.values()):,} bp (index: {self.reference.indexed_from})")
+        self.compare_sets = []
+        for pth in expand(getattr(a, "compare_vcf", None) or []):  # second caller: agreement tables only
+            self.compare_sets += read_variants(pth, "vcf", cfg)
+        self.compare_sets = join_chromosome_files(self.compare_sets)
         self.consensus_extra, self.insertions_extra = {}, {}
         if getattr(a, "consensus_vcf", None):                   # split-read consensus from a VCF that is not the genotype input (e.g. genotypes given as a matrix)
             from .io import read_consensus, read_insertions
