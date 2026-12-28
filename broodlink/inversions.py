@@ -477,7 +477,8 @@ def _gmm_fit(X, k, rng, restarts):
     return -2 * ll + p * np.log(n), lab
 
 
-def _cluster_class(X, sc):
+def mixture_labels(X, sc):
+    """Gaussian mixture with the lowest BIC; labels before merging"""
     n = len(X)
     if n < sc["min_class"]:
         return np.zeros(n, int)
@@ -490,8 +491,13 @@ def _cluster_class(X, sc):
             continue
         if best is None or b < best[0]:
             best = (b, lab)
-    lab = best[1].copy()
-    while True:                                           # merge sub-clusters closer than merge_sd
+    return best[1].copy()
+
+
+def merge_close(X, lab, merge_sd):
+    """merge sub-clusters closer than merge_sd within-cluster SD; numbered along PC1"""
+    lab = np.array(lab)
+    while len(lab):
         ids = sorted(set(lab))
         if len(ids) == 1:
             break
@@ -502,11 +508,15 @@ def _cluster_class(X, sc):
                 sd = np.sqrt((np.var(A @ w) + np.var(B @ w)) / 2 + 1e-12); sv = abs(dv @ w) / sd
                 if worst is None or sv < worst[0]:
                     worst = (sv, ids[i], ids[j])
-        if worst[0] >= sc["merge_sd"]:
+        if worst[0] >= merge_sd:
             break
         lab[lab == worst[2]] = worst[1]
     ids = sorted(set(lab), key=lambda i: X[lab == i, 0].mean()); remap = {o: i for i, o in enumerate(ids)}
-    return np.array([remap[v] for v in lab])
+    return np.array([remap[v] for v in lab], int)
+
+
+def _cluster_class(X, sc):
+    return merge_close(X, mixture_labels(X, sc), sc["merge_sd"])
 
 
 def diagnostic_deletions(Xi, sub, sc, rng):

@@ -64,6 +64,8 @@ def build_parser():
     add_inputs(sub.add_parser("export", help=f"rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out. "
                                              f"{maturity.NOT_CORRECT}: the pedigree files (parent assignment, founders, junction handling) and the sex columns (sex attribution); "
                                              "the label of every file is in exports/EXPORT_MANIFEST.tsv", epilog=caution))
+    add_inputs(sub.add_parser("arrangements", help=f"{maturity.EXPERIMENTAL} rewrite only the folder arrangements/ (diversity, divergence, frequency classes, sub-clusters, sample columns) from the tables in --out"))
+    add_inputs(sub.add_parser("variants", help=f"{maturity.EXPERIMENTAL} rewrite only the folder structural_variants/ (catalogue, linkage by distance, deletions shared per link) from the tables in --out"))
     from . import crossing, plan
     crossing.add_parser(sub)
     plan.add_parser(sub, add_inputs)
@@ -133,6 +135,12 @@ def main(argv=None):
         run.execute()
     elif a.cmd == "report":
         run.execute(compute=[])
+    elif a.cmd in ("arrangements", "variants"):
+        run.execute(compute=[])
+        from .arrangements import write_arrangements
+        from .structural import write_structural
+        (write_arrangements if a.cmd == "arrangements" else write_structural)(run)
+        return 0
     elif a.cmd == "export":
         run.execute(compute=[])
         from .exports import write_exports

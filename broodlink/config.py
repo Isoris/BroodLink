@@ -161,6 +161,32 @@ DEFAULTS = {
         "flank_bp": 200,                           # reference sequence written on each side of a panel marker (needs --reference)
         "ssr_min_units": {2: 6, 3: 5, 4: 5, 5: 4, 6: 4},   # smallest number of repeat units of a perfect microsatellite per unit length
     },
+    # folder arrangements/: diversity and divergence of the two arrangements of every interval, with controls (new in BroodLink 0.3)
+    "arrangements": {
+        "run": True,                               # false: do not write the folder
+        "min_fish": 5, "min_share_called": 0.5,    # per homokaryotype class: fish with reads at a SNP, smallest number and share
+        "min_snps": 50,                            # SNPs inside an interval
+        "balanced_draws": 200,                     # draws of one fish per family, equal numbers in both classes
+        "permutations": 20,                        # class labels permuted among the homokaryotypes
+        "background_snps": 20000,                  # SNPs outside every interval (seeded sample); an interval uses those of the other chromosomes
+        "flank_bp": 1000000, "flank_bins": 4, "profile_bins": 40,
+        "jackknife_block_bp": 100000,
+        "split_block_snps": 100, "max_snps_calling": 6000,       # classes called on one half of the SNPs, values from the other
+        "windows_per_interval": 5, "window_distance_bp": 1000000,   # control windows outside the intervals
+        "merge_sd_sweep": [1.5, 2.0, 2.5, 3.0, 4.0],
+        "combination_min_contrast": 0.5, "combination_min_deletions": 5,   # deletions that tell the sub-cluster pairs apart (expected dosage)
+        "min_fish_per_level": 8, "max_levels": 12, "column_permutations": 5000,   # columns of --samples
+    },
+    # folder structural_variants/: catalogue, linkage by distance, rare deletions shared per link (new in BroodLink 0.3)
+    "structural_variants": {
+        "run": True,                               # false: do not write the folder
+        "min_called": 0.7,                         # linkage: share of fish with a genotype
+        "decay_max_markers": 20000, "decay_max_pairs": 30000,    # seeded samples above these
+        "decay_distances_bp": [1000, 10000, 50000, 100000, 250000, 500000],
+        "link_af_min": 0.02, "link_af_classes": [0.20, 0.10, 0.05], "link_af_drawn": 0.10,
+        "link_max_missing": 0.30, "link_genotype_error": 0.02,   # fish left out of a chromosome; fit of the offspring genotypes to a cross
+        "link_null_pairs": 40, "link_min_coherent_share": 0.5,   # a family below this share of the median count of fitting deletions is not scored
+    },
     "figures": {
         "dpi": 450,                                # raster resolution of the PNG files
         "individual_noun": "individuals",          # word printed in figures for the individuals of the cohort (e.g. fish)

@@ -66,6 +66,12 @@ PARTS = {
     "breeding.component_diversity": (EXPERIMENTAL, "known answers and parity with the stored tables of the original cohort (component diversity, sampling schemes); marker priority uses two of its four flags"),
     "pcr.insertions": (EXPERIMENTAL, "planted insertions in every VCF form are found and their product sizes recovered; no parity with an earlier table and no laboratory test"),
     "breeding.component_markers": (EXPERIMENTAL, "assignment is tested on families left out, against permuted component labels; the markers were not tested on fish of another cohort or in a laboratory"),
+    "arrangements.diversity": (EXPERIMENTAL, "known answers on planted frequencies; values depend on the SNP ascertainment, and the classes are called from the same SNPs unless a column says split"),
+    "arrangements.subclusters": (EXPERIMENTAL, "clusters of unphased fish on two principal components, not haplotypes; their number depends on the merge distance and on family structure"),
+    "arrangements.sample_columns": (EXPERIMENTAL, "known answers with a planted and an unrelated column; fish of one family are not independent, so read the within-family and unrelated columns"),
+    "structural.catalogue": (EXPERIMENTAL, "counts of the calls given, against known answers; the calls themselves are not validated"),
+    "structural.linkage_decay": (EXPERIMENTAL, "known answers on planted blocks"),
+    "structural.shared_per_link": (EXPERIMENTAL, "planted shared deletions; the same rule as the original cohort with an exact probability in place of a simulated one; descriptive, not independent of the links"),
     "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),
     "exports.sex": (NOT_CORRECT, SEX_NOTE),
 }
