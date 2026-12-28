@@ -57,7 +57,7 @@ table($("t1"),[["Cross","n"],["Fish","big"],["with","big"],["Inversions with bot
 $("fl").innerHTML=D.fish.map(f=>`<option value="${esc(f)}">`).join("");$("pick").value=goal&&D.crosses[goal][0]?D.crosses[goal][0][0]:D.fish[0];
 function two(){const f=$("pick").value,r=D.partners.filter(x=>x[0]===f);table($("t2"),[["Partner","big"],["Inversions with both types","n"],[D.measured?"Heterozygosity":"Heterozygosity kept","n"],["Inbreeding of the offspring","n"]],r.map(x=>[{h:nm(x[1]),v:x[1]},N(x[2],pc),N(x[3],p1),x[4]==null?{h:"not known",v:9}:N(x[4],p1)]));
 const k=ix[f];if(k===undefined){$("no").textContent="No fish with this name.";return}const bad=D.pairs.filter(p=>(p[0]===k||p[1]===k)&&(p[6]===2||p[6]===3)).map(p=>D.fish[p[0]===k?p[1]:p[0]]);
-$("no").textContent=!r.length?"This fish has no allowed partner.":D.all?(bad.length?`Do not cross it with its relatives: ${bad.join(", ")}.`:"No relative among these fish."):""}
+$("no").textContent=!r.length?"This fish has no allowed partner.":!D.known?"Which fish are its relatives is not known.":D.all?(bad.length?`Do not cross it with its relatives: ${bad.join(", ")}.`:"No relative among these fish."):""}
 $("pick").oninput=two;
 // landscape
 const tip=$("tip"),show=(e,h)=>{tip.innerHTML=h;tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.min(e.clientX+14,innerWidth-w-8)+"px";tip.style.top=e.clientY+14+"px"},hide=()=>tip.style.display="none";

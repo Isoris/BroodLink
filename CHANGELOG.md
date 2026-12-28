@@ -16,6 +16,18 @@ New (28 December 2026)
   `pcr.selection.relaxed_frequency_difference`; null switches it off). A run can therefore return more primer pairs
   than before; the pairs at the main threshold do not change.
 
+Fixed after an independent check of `broodlink plan` (28 December 2026)
+
+- Fish names made of digits keep their leading zeros and a `#` inside a name is kept, so kinship, family and sex are no
+  longer lost; a kinship table that matches no pair of fish is refused.
+- `short_band_on` with an insertion: karyotype types read from a VCF and from bands now agree.
+- `--kin-max`, `--male-uses`, `--kinship`, `--title`, `--type-names` and `--site-dosage` now reach the full run.
+- A VCF given beside `--karyotypes` supplies the kinship and the heterozygosity; negative kinship counts as 0.
+- `--focal`: an unknown interval is refused; a list with only focal intervals is planned.
+- A caller output with a few reference genotypes is still read as a list of carriers, not as full genotypes.
+- Marker priority uses the best marker of the interval; relaxed primer pairs are numbered R01, R02, ...
+- Scanned intervals that repeat a supplied inversion (r2 at least 0.8) are left out of the plan.
+
 Fixed: `deletion_paths.py` and `pcr.py` did not compile on Python before 3.12 (nested quotes in f-strings).
 
 New

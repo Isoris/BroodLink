@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from . import crossing
-from .io import InputError, detail, log, read_samples, read_vcf, write_tsv
+from .io import InputError, detail, expand, has_reference_genotypes, log, read_samples, read_text_table, read_variants, write_tsv
 
 GOALS = {"both": "Both (suggested)", "mix": "Most inversion mix", "het": "Most heterozygosity"}
 TILE = 250                                                       # fish up to which the page holds every pair
@@ -53,8 +53,9 @@ def offspring_heterozygosity(D):
 
 def read_markers(path):
     """marker table of a run (pcr_primers.tsv, pcr_insertion_primers.tsv) or any table with the columns marker, interval, short_band_on
-    (class_0 / class_2, STD / INV) -> marker, interval, chrom, pos, variant_id, short (class carried by the short band), sizes"""
-    d = pd.read_csv(path, sep="\t", comment="#", dtype=str, keep_default_na=False)
+    (class_0 / class_2, STD / INV) -> marker, interval, chrom, pos, variant_id, short_2 (the short band marks class 2), alt (long, short, or ''
+    when the table does not say which allele the ALT of the VCF is), sizes"""
+    d = read_text_table(path)
     col = next((c for c in ("arrangement_with_deletion", "arrangement_with_insertion", "short_band_on") if c in d), None)
     if col is None or "interval" not in d:
         raise InputError("--markers: the columns interval and arrangement_with_deletion, arrangement_with_insertion or short_band_on are needed")
@@ -70,9 +71,17 @@ def read_markers(path):
         detail(f"--markers: {(~keep).sum()} presence assays left out (one band cannot tell one copy from two)")
         d, alt2 = d[keep], alt2[keep]
     return pd.DataFrame(dict(marker=d["marker"] if "marker" in d else d.interval, interval=d.interval, chrom=d["chrom"] if "chrom" in d else "", pos=n("start", "pos_1based"),
-                             variant_id=d["variant_id"] if "variant_id" in d else "", alt_is_2=alt2, short_is_alt=not ins, short_bp=n("product_with_deletion_bp", "product_without_insertion_bp", "short_bp"),
+                             variant_id=d["variant_id_full"] if "variant_id_full" in d else d["variant_id"] if "variant_id" in d else "", short_2=alt2 != ins,
+                             alt="long" if ins else "" if col == "short_band_on" else "short", short_bp=n("product_with_deletion_bp", "product_without_insertion_bp", "short_bp"),
                              long_bp=n("product_without_deletion_bp", "product_with_insertion_bp", "long_bp"), forward_primer=d["forward_primer"] if "forward_primer" in d else "",
                              reverse_primer=d["reverse_primer"] if "reverse_primer" in d else "")).reset_index(drop=True)
+
+
+def alt_band(s, x):
+    """is the ALT allele of record x the longer or the shorter one? '' when the record does not say"""
+    if s.klass in ("INS", "DUP") or (s.chrom[x], int(s.pos[x]), s.ids[x]) in s.ins:
+        return "long"
+    return "short" if s.klass == "DEL" or (s.klass in ("INDEL", "SNP_INDEL", "SV") and s.end[x] > s.pos[x]) else ""
 
 
 def band(x, short_bp, long_bp):
@@ -145,7 +154,7 @@ def build(fish, K, names, theta=None, H=None, family=None, sex=None, focal=(), k
     fish = [str(f) for f in fish]
     family = np.array([""] * n, object) if family is None else np.asarray(family, object)
     i, j = np.triu_indices(n, 1)
-    other = [k for k in range(len(names)) if names[k] not in set(focal)] or list(range(len(names)))
+    other = [k for k in range(len(names)) if names[k] not in set(focal)]          # none left: only the focal ones are ranked
     P = K / 2.0
     Q = P[i] * (1 - P[j]) + (1 - P[i]) * P[j]
     ok = np.isfinite(Q)
@@ -169,18 +178,18 @@ def build(fish, K, names, theta=None, H=None, family=None, sex=None, focal=(), k
                      "the same spawn or tank."))
     elif not known.all():
         notes.append(f"{int((~known).sum())} pairs have no kinship value.")
-    het = H[i, j] if H is not None else (1 - th if known.any() else np.full(len(i), np.nan))
+    het = H[i, j] if H is not None else (1 - np.maximum(th, 0) if known.any() else np.full(len(i), np.nan))
     if H is None and known.any():
         notes.append("No genome-wide genotypes: heterozygosity is given relative to a cross of unrelated fish (1 - kinship).")
     T = pd.DataFrame(dict(fish_1=np.array(fish, object)[i], fish_2=np.array(fish, object)[j], inversion_mix=mix, inversions_compared=nm, expected_heterozygosity=het, expected_inbreeding=np.where(known, np.maximum(th, 0), np.nan),
                           state=state, allowed=m))
-    parts = [rank01(mix, m)] + ([rank01(het, m)] if np.isfinite(het[m]).any() else [])
+    parts = [rank01(x, m) for x in (mix, het) if np.isfinite(x[m]).any()]
     if len(focal):
         fc = [names.index(x) for x in focal]
         T["expected_focal_heterokaryotypes"] = np.where(ok[:, fc].all(1), Q[:, fc].sum(1), np.nan)
         parts.append(rank01(-T.expected_focal_heterokaryotypes.to_numpy(), m))
         notes.append(f"{len(focal)} inversions to keep unmixed (declared): left out of the inversion mix, and few mixed ones count as good.")
-    T["score"] = np.mean(parts, 0)
+    T["score"] = np.mean(parts, 0) if parts else np.nan
     if sex is not None:                                          # female first
         sw = sex[i] == "M"
         T.loc[sw, ["fish_1", "fish_2"]] = T.loc[sw, ["fish_2", "fish_1"]].to_numpy()
@@ -253,7 +262,7 @@ def page(res, primers, labels, title, tables):
                 partners=[[r.fish, r.partner, _num(r.inversion_mix), _num(r.expected_heterozygosity, 4), _num(r.expected_inbreeding)] for r in res["partners"].itertuples()],
                 inv=[[r.inversion, r.fish_00, r.fish_01, r.fish_11, r.not_called, r.alert] for r in res["inversions"].itertuples()], primers=pr, notes=res["notes"], tables=(tables + "/") if tables else "")
     with open(os.path.join(os.path.dirname(__file__), "plan_page.html"), encoding="utf-8") as fh:
-        return fh.read().replace("/*DATA*/null", json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/"))
+        return fh.read().replace("/*DATA*/null", json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c"))
 
 
 def primer_rows(markers):
@@ -261,16 +270,14 @@ def primer_rows(markers):
     m = markers[markers.forward_primer != ""]
     if not len(m):
         return None
-    alt_band = np.where(m.short_is_alt, m.short_bp, m.long_bp)
-    ref_band = np.where(m.short_is_alt, m.long_bp, m.short_bp)
-    return pd.DataFrame(dict(marker=m.marker, inversion=m.interval, forward=m.forward_primer, reverse=m.reverse_primer, band_0=np.where(m.alt_is_2, ref_band, alt_band), band_1=np.where(m.alt_is_2, alt_band, ref_band)))
+    return pd.DataFrame(dict(marker=m.marker, inversion=m.interval, forward=m.forward_primer, reverse=m.reverse_primer, band_0=np.where(m.short_2, m.long_bp, m.short_bp), band_1=np.where(m.short_2, m.short_bp, m.long_bp)))
 
 
 def dosage_of(sets, fish, seed, limit=20000):
     """dosage of the best genome-wide set (SNPs first), sites x fish in the order of `fish` -> (dosage, genotypes, name) or None"""
     order = {"SNP": 0, "SNP_INDEL": 0, "INDEL": 1, "DEL": 2}
     s = sorted((m for m in sets if m.klass in order), key=lambda m: (order[m.klass], -m.n))
-    s = [m for m in s if m.n >= 200 and (m.G == 0).any() and set(fish) <= set(m.samples)]
+    s = [m for m in s if m.n >= 200 and has_reference_genotypes(m) and set(fish) <= set(m.samples)]
     if not s:
         return None
     m = s[0]
@@ -294,8 +301,10 @@ def from_run(run, fish, family, theta, focal):
         sex = np.array([s.get(f, "?") if s.get(f, "?") in ("M", "F") else "?" for f in fish], object)
         sex = sex if (sex == "M").any() and (sex == "F").any() else None
     c = run.cfg["breeding"]
-    res = build(fish, K, names, theta, None if q is None else offspring_heterozygosity(q[0])[0], family, sex, focal, c["kin_max"] if c["kin_max"] is not None else run.cfg["nomination"]["theta_min"],
-                int(getattr(run.a, "male_uses", None) or c["male_uses"]))
+    sd = getattr(run.a, "site_dosage", None)
+    H = site_heterozygosity(sd, fish) if sd else None if q is None else offspring_heterozygosity(q[0])[0]
+    res = build(fish, K, names, theta, H, family, sex, focal, c["kin_max"] if c["kin_max"] is not None else run.cfg["nomination"]["theta_min"],
+                int(c["male_uses"]))
     tabs = []
     for key in ("primers", "insertion_primers"):
         t = run.t.get("pcr", {}).get(key)
@@ -303,45 +312,76 @@ def from_run(run, fish, family, theta, focal):
             p = os.path.join(run.out, "10_pcr_markers", "pcr_primers.tsv" if key == "primers" else "pcr_insertion_primers.tsv")
             tabs.append(read_markers(p))
     P = primer_rows(pd.concat(tabs, ignore_index=True)) if tabs else None
-    write(res, run.out, P, (run.cfg["exports"]["class_0_label"].replace("_", " "), run.cfg["exports"]["class_2_label"].replace("_", " ")), title="Crossing plan", tables="breeding", head=run.header("Crossing plan (broodlink plan)."))
+    write(res, run.out, P, tuple(getattr(run.a, "type_names", None) or ()) or (run.cfg["exports"]["class_0_label"].replace("_", " "), run.cfg["exports"]["class_2_label"].replace("_", " ")), title=getattr(run.a, "title", None) or "Crossing plan", tables="breeding", head=run.header("Crossing plan (broodlink plan)."))
+
+
+def site_heterozygosity(path, fish):
+    d = read_text_table(path, True)
+    miss = [f for f in fish if f not in d.columns]
+    if miss:
+        raise InputError(f"--site-dosage: no column for {miss[0]}")
+    return offspring_heterozygosity(d[fish].apply(pd.to_numeric, errors="coerce").to_numpy(float))[0]
+
+
+def variants(a):
+    """marker sets of the VCF and of the input options"""
+    out = []
+    for flag, v in (("gt", [a.genotypes] if a.genotypes else []), ("gt", a.gt), ("bisnp", a.bisnp), ("snp_indel", a.snp_indel), ("vcf", a.vcf)):
+        for p in expand(v) if v else []:
+            out += read_variants(p, flag, a.cfg)
+    return out
 
 
 def main(a):
     """the small modes: known markers, no family reconstruction"""
     M = read_markers(a.markers) if a.markers else None
     H = theta = None
+    if getattr(a, "relatedness", None):
+        raise InputError("with --karyotypes, --bands or --markers give the relatedness table as --kinship")
+    sets = variants(a)
     if a.karyotypes:
-        k = pd.read_csv(a.karyotypes, sep="\t", comment="#", index_col=0)
+        k = read_text_table(a.karyotypes, True)
         k = k.apply(pd.to_numeric, errors="coerce").where(lambda x: x.isin([0, 1, 2]))
         fish, names, K, bad = [str(x) for x in k.index], [str(x) for x in k.columns], k.to_numpy(float), []
     elif a.bands:
-        b = pd.read_csv(a.bands, sep="\t", comment="#", dtype=str, keep_default_na=False, index_col=0)
+        b = read_text_table(a.bands, True)
         fish = [str(x) for x in b.index]
         unknown = [c for c in b.columns if c not in set(M.marker)]
         if unknown:
             raise InputError(f"--bands: column {unknown[0]} is not a marker of --markers")
         M = M[M.marker.isin(b.columns)].reset_index(drop=True)
         S = np.array([[band(x, r.short_bp, r.long_bp) for x in b[r.marker]] for r in M.itertuples()], float)
-        names, K, bad = karyotypes(M, np.where(M.alt_is_2.to_numpy()[:, None] == M.short_is_alt.to_numpy()[:, None], S, 2 - S))
+        names, K, bad = karyotypes(M, np.where(M.short_2.to_numpy(bool)[:, None], S, 2 - S))
     else:
-        sets = read_vcf(a.genotypes, "gt")
         fish = sets[0].samples
         pos = {}
         for s in sets:
             for r, key in enumerate(zip(s.chrom.tolist(), s.pos.tolist(), s.ids.tolist())):
                 pos[key] = (s, r)
-        C = np.full((len(M), len(fish)), np.nan)
+        C, two = np.full((len(M), len(fish)), np.nan), np.zeros(len(M), bool)
         for r, q in enumerate(M.itertuples()):
             hit = pos.get((q.chrom, int(q.pos) if np.isfinite(q.pos) else -1, q.variant_id))
             if hit:
-                g = hit[0].G[hit[1]].astype(float)
+                s, x = hit
+                at = {f: n for n, f in enumerate(s.samples)}
+                if not set(fish) <= set(at):
+                    raise InputError("the genotype files do not hold the same fish")
+                g = s.G[x][[at[f] for f in fish]].astype(float)
+                alt = q.alt or alt_band(s, x)
+                if not alt:
+                    raise InputError(f"--markers: {q.marker}: the VCF record does not say whether its ALT allele is the longer or the shorter one; use a table with arrangement_with_deletion or arrangement_with_insertion")
+                two[r] = q.short_2 == (alt == "short")           # the ALT allele marks class 2
                 C[r] = np.where(g < 0, np.nan, g)
         found = np.isfinite(C).any(1)
         if not found.any():
             raise InputError("none of the variants of --markers is genotyped in the VCF (matched by chromosome, position and variant ID)")
         detail(f"{int(found.sum())} of {len(M)} marker variants are genotyped in the VCF")
-        names, K, bad = karyotypes(M, np.where(M.alt_is_2.to_numpy()[:, None], C, 2 - C))
-        q = dosage_of(sets, fish, a.seed)
+        names, K, bad = karyotypes(M, np.where(two[:, None], C, 2 - C))
+    if sets:
+        miss = [f for f in fish if not any(f in s.samples for s in sets)]
+        if miss:
+            raise InputError(f"{miss[0]} is not in the genotype file; the names must be written the same way in both files")
+        q = dosage_of(sets, fish, a.seed or 1)
         if q is not None:
             H = offspring_heterozygosity(q[0])[0]
             if not a.kinship:
@@ -362,15 +402,19 @@ def main(a):
         theta[i, j] = theta[j, i] = t
     focal = []
     if a.focal:
-        focal = [x for x in dict.fromkeys(pd.read_csv(a.focal, sep="\t", comment="#", dtype=str).interval) if x in names]
+        f = read_text_table(a.focal)
+        if "interval" not in f:
+            raise InputError("--focal: a column interval is needed")
+        focal = list(dict.fromkeys(f.interval))
+        if set(focal) - set(names):
+            raise InputError(f"--focal: {sorted(set(focal) - set(names))[0]} is not one of the inversions read here")
     if a.site_dosage:
-        d = pd.read_csv(a.site_dosage, sep="\t", comment="#", index_col=0)
-        H = offspring_heterozygosity(d.reindex(columns=fish).to_numpy(float))[0]
-    res = build(fish, K, names, theta, H, family, sex, focal, a.kin_max, a.male_uses or 1)
+        H = site_heterozygosity(a.site_dosage, fish)
+    res = build(fish, K, names, theta, H, family, sex, focal, .0884 if a.kin_max is None else a.kin_max, a.male_uses or 1)
     if bad:
         res["notes"].append(f"{len(bad)} fish x inversion cells left empty: two markers of one inversion disagree.")
     from . import __version__
-    write(res, a.out, None if M is None else primer_rows(M), tuple(a.type_names), a.title, head=[f"broodlink {__version__} plan [EXPERIMENTAL]"])
+    write(res, a.out, None if M is None else primer_rows(M), tuple(a.type_names or ("type 0", "type 1")), a.title or "Crossing plan", head=[f"broodlink {__version__} plan [EXPERIMENTAL]"])
     return res
 
 
@@ -383,8 +427,8 @@ def add_parser(sub, add_inputs):
     p.add_argument("--kinship", metavar="TSV", help="pairs (id1, id2, theta) or a square matrix; without it kinship is estimated from the VCF when it has at least 1,000 sites per pair")
     p.add_argument("--site-dosage", metavar="TSV", help="site x fish dosages (0 to 2) for the expected heterozygosity, when the genotypes are not in the VCF")
     p.add_argument("--male-uses", type=int, metavar="N", help="with sexes: a male may be used in up to N crosses (default 1)")
-    p.add_argument("--kin-max", type=float, default=.0884, help="fish at or above this kinship are not crossed (default 0.0884: second degree and closer)")
-    p.add_argument("--type-names", nargs=2, default=["type 0", "type 1"], metavar=("NAME0", "NAME1"), help="names of the two arrangements on the page")
-    p.add_argument("--title", default="Crossing plan")
+    p.add_argument("--kin-max", type=float, help="fish at or above this kinship are not crossed (default 0.0884: second degree and closer)")
+    p.add_argument("--type-names", nargs=2, metavar=("NAME0", "NAME1"), help="names of the two arrangements on the page")
+    p.add_argument("--title")
     add_inputs(p)
     p.set_defaults(out="crossing_plan")

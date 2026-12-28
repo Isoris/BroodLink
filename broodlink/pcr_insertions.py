@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from . import pcr
-from .io import log
+from .io import has_reference_genotypes, log
 
 COLS = ["interval", "rank_in_interval", "variant_id", "marker_set", "chrom", "pos_1based", "inserted_bp", "reference_bases_replaced", "inserted_sequence_state", "sizing",
         "arrangement_with_insertion", "insertion_frequency_class_0", "insertion_frequency_heterokaryotypes", "insertion_frequency_class_2", "frequency_difference",
@@ -122,7 +122,7 @@ def screen(iv, geno, samples, sets, extra, cfg, seed=1):
         if not keep:
             continue
         m = ms.subset_markers(keep)
-        if (ms.G == 0).any():
+        if has_reference_genotypes(ms):
             t = pcr.screen(iv, geno, samples, m, cfg).assign(evidence="genotypes", records_merged=1)
             t["candidate"] = t["diagnostic"]
         else:
@@ -206,6 +206,7 @@ def run_step(run):
                      ("in_silico_off_target_products", "off_target_products")):
             P[a] = P.marker.map(R[b])
         P["check_in_silico_product_equals_design"] = np.where(P.assay == "flanking", P.in_silico_product_at_locus_bp == P.product_without_insertion_bp, None)
+    P["variant_id_full"] = P.variant_id
     for t in (S, P):
         if len(t):
             t["variant_id"] = t.variant_id.map(short_id)

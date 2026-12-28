@@ -297,13 +297,14 @@ def write_breeding(run):
             put(B, "sampling_individuals_needed.tsv", "Individuals needed for 50, 90 and 99 % of the states (mean curve). " + text, part)
         U = run.t["relatedness"].get("unrelated")
         un = np.array([x for x, f in enumerate(fish) if U is not None and f in set(U.individual.astype(str))], int)
-        have = {}
+        have, best = {}, {"main": 0, "relaxed": 1, "insertion": 2, "no product at the locus": 3}
         for key in ("insertion_primers", "primers"):
             t = run.t.get("pcr", {}).get(key)
             if t is not None and len(t):
                 for r in t.itertuples():
                     lost = getattr(run, "reference", None) is not None and getattr(r, "in_silico_products_at_locus", 1) == 0
-                    have[r.interval] = "no product at the locus" if lost else ("insertion" if key == "insertion_primers" else r.marker_tier if r.marker_tier != "picked" else "main")
+                    v = "no product at the locus" if lost else "insertion" if key == "insertion_primers" else "main" if r.marker_tier == "picked" else r.marker_tier
+                    have[r.interval] = min(have.get(r.interval, v), v, key=best.get)
         put(diversity.priority(K, names, un, have), "marker_priority.tsv", "Order in which to genotype the inversions: rare arrangement and departure from Hardy-Weinberg proportions, against the markers of this run. A planning order, not a breeding value.", part)
         layers.append(("diversity, sampling, marker priority", "RUN", "" if len(net) >= 10 else "sampling schemes NOT_RUN {fewer than 10 individuals in components}"))
     notes = []

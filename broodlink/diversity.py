@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .crossing import NO_GROUP
+from .io import has_reference_genotypes
 from .nomination import bh
 
 
@@ -101,7 +102,7 @@ def variant_states(K, names, sets, fish, max_missing, rare, cap, seed):
     n = len(fish)
     out = {"arrangements": np.concatenate([(K <= 1).T, ((K >= 1) & np.isfinite(K)).T]), "karyotypes": np.concatenate([(K == g).T for g in (0, 1, 2)])}
     for m in sets:
-        if m.klass not in ("DEL", "DUP", "INS") or not set(fish) <= set(m.samples) or not (m.G == 0).any():
+        if m.klass not in ("DEL", "DUP", "INS") or not set(fish) <= set(m.samples) or not has_reference_genotypes(m):
             continue
         G = m.G[:, [m.samples.index(f) for f in fish]]
         c = (G > 0).sum(1)

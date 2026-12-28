@@ -89,7 +89,8 @@ Give the same input options to a later command as to the run. Useful options: `-
 ### 4.1 `broodlink plan`
 
 - **VCF alone**: the whole run is made (families, inversion scan, markers), then the page.
-- **VCF or `--karyotypes`, with or without `--markers`**: the inversion genotypes are read, not inferred. Kinship is
+- **VCF with `--markers`, or `--karyotypes` with or without a VCF**: the inversion genotypes are read, not inferred. Fish names must be
+  written the same way in every file. Kinship is
   estimated from the VCF when a pair shares at least 1,000 sites (KING-robust), or read from `--kinship`.
 - **`--bands`**: one row per fish, one column per marker: `short`, `long`, `both`, a size in bp, or empty. Empty or
   unreadable is missing, never "type 0".
@@ -231,7 +232,7 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # default suite, 85 tests
+pip install pytest && pytest                 # default suite, 96 tests
 pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
 pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute

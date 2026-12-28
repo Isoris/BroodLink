@@ -135,6 +135,23 @@ class MarkerSet:
         return d
 
 
+def has_reference_genotypes(m):
+    """False for callers that list carriers only (Manta merged over individuals): 0/0 is then absent or a rare exception"""
+    ref = (m.G == 0).mean() if m.n else 0
+    return bool(ref >= .05 or (ref > 0 and (m.G < 0).mean() <= .2))
+
+
+def read_text_table(path, index=False):
+    """TSV with every cell as text (identifiers such as 001 keep their zeros); only a line that STARTS with # is a comment"""
+    import io as _io
+    with _open(path) as fh:
+        t = "".join(x for x in fh if not x.startswith("#"))
+    if not t.strip():
+        raise InputError(f"{os.path.basename(path)}: the table is empty")
+    d = pd.read_csv(_io.StringIO(t), sep="\t", dtype=str, keep_default_na=False)
+    return d.set_index(d.columns[0]) if index else d
+
+
 def allele_freq(G):
     called = G >= 0
     n = called.sum(1)
@@ -588,7 +605,7 @@ def read_relatedness(path, sample_names=None):
 def read_samples(path):
     d = pd.read_csv(path, sep="\t", dtype=str, header=None)
     first = [str(x).lower() for x in d.iloc[0]]
-    if first[0] in ("id", "sample", "sample_id", "#id", "#sample", "fish_id", "individual"):
+    if first[0] in ("id", "sample", "sample_id", "#id", "#sample", "fish_id", "fish", "individual"):
         d.columns = ["id"] + [c for c in first[1:]]
         d = d.iloc[1:].reset_index(drop=True)
     else:

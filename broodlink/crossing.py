@@ -14,29 +14,34 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
+from .io import read_text_table
+
 NO_GROUP = "no group"
 
 
 def _pairs(path, fish):
     """long table (id1/id2, ida/idb or fish_a/fish_b + theta or kinship) or a square matrix -> i, j, theta of every pair"""
-    t = pd.read_csv(path, sep="\t", comment="#")
+    t = read_text_table(path)
+    fish = [str(f) for f in fish]
     for a, b in (("id1", "id2"), ("ida", "idb"), ("fish_a", "fish_b")):
         if a in t and b in t:
             k = next((c for c in ("theta", "kinship", "kinship_theta") if c in t), None)
             if k is None:
                 raise SystemExit("kinship table: a column theta or kinship is needed")
             ix = {f: n for n, f in enumerate(fish)}
-            t = t[t[a].astype(str).isin(ix) & t[b].astype(str).isin(ix)]
+            t = t[t[a].isin(ix) & t[b].isin(ix)]
+            if not len(t) and len(fish) > 1:
+                raise SystemExit("kinship table: none of its pairs is a pair of these individuals; the names must be written the same way in both files")
             i, j = t[a].astype(str).map(ix).to_numpy(), t[b].astype(str).map(ix).to_numpy()
             if (i == j).any() or pd.Series(np.minimum(i, j) * len(fish) + np.maximum(i, j)).duplicated().any():
                 raise SystemExit("kinship table: a self pair or a repeated pair")
-            return i, j, t[k].to_numpy(float)
+            return i, j, pd.to_numeric(t[k], errors="coerce").to_numpy(float)
     m = t.set_index(t.columns[0])
     m.index, m.columns = m.index.astype(str), m.columns.astype(str)
     if set(fish) - set(m.index) or set(fish) - set(m.columns):
         raise SystemExit("kinship matrix: individuals of the karyotype table are missing")
     i, j = np.triu_indices(len(fish), 1)
-    return i, j, m.loc[fish, fish].to_numpy(float)[i, j]
+    return i, j, m.loc[fish, fish].apply(pd.to_numeric, errors="coerce").to_numpy(float)[i, j]
 
 
 def number_distribution(q):
@@ -222,7 +227,7 @@ def compute(k, fish, family, comp, i, j, th, focal, kin_max, max_het=None, sex=N
 
 
 def run(a):
-    K = pd.read_csv(a.karyotypes, sep="\t", comment="#", index_col=0)
+    K = read_text_table(a.karyotypes, True).replace("", np.nan)
     K.index, K.columns = K.index.astype(str), K.columns.astype(str)
     if K.index.duplicated().any() or K.columns.duplicated().any():
         raise SystemExit("--karyotypes: an individual or an interval occurs twice")
@@ -233,7 +238,7 @@ def run(a):
     fish = list(K.index)
     family, comp, sex = np.array([""] * len(fish), object), np.array([NO_GROUP] * len(fish), object), None
     if a.groups:
-        g = pd.read_csv(a.groups, sep="\t", comment="#", dtype=str, keep_default_na=False)
+        g = read_text_table(a.groups)
         g = g.drop_duplicates(g.columns[0]).set_index(g.columns[0]).reindex(fish)
         none = {"", "none", "na", "nan", "unassigned", "not in network", NO_GROUP}
         clean = lambda c, e: np.array([e if pd.isna(v) or str(v).strip().lower() in none else str(v).strip() for v in g[c]], object)

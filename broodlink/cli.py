@@ -88,6 +88,9 @@ def make_cfg(a):
         cfg["seed"] = a.seed
     if getattr(a, "permutations", None):
         cfg["nomination"]["n_permutations"] = a.permutations
+    for k in ("kin_max", "male_uses"):
+        if getattr(a, k, None) is not None:
+            cfg["breeding"][k] = getattr(a, k)
     return cfg
 
 
@@ -104,11 +107,16 @@ def main(argv=None):
         if a.karyotypes or a.bands or (a.genotypes and a.markers):
             if a.bands and not a.markers:
                 raise SystemExit("--bands needs --markers (the table that says what each band means)")
+            a.cfg = make_cfg(a)
             plan.main(a); return 0
         if not (a.genotypes or a.gt or a.bisnp or a.snp_indel or a.vcf):
             raise SystemExit("broodlink plan: give a VCF of your fish, or --bands with --markers, or --karyotypes")
         if a.genotypes:                                         # sequenced fish: the full run, which writes the page at its end
             a.gt = [a.genotypes] + (a.gt or [])
+        if a.kinship:
+            if a.relatedness:
+                raise SystemExit("give --kinship or --relatedness, not both")
+            a.relatedness = a.kinship
         a.cmd = "run"
     # sweeps and the benchmark run the pipeline many times: keep their output to one line per run
     set_verbosity(1 if getattr(a, "quiet", False) or a.cmd in ("sweep", "benchmark") else 2)

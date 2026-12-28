@@ -492,7 +492,7 @@ def screen(intervals, geno, samples, dels, cfg, tags=None):
         for i in np.flatnonzero(ok):
             f0, f2 = float(st[0][1][i]), float(st[2][1][i]); nh = int(st[1][0][i]); fh = float(st[1][1][i]) if nh >= mc else np.nan
             d = abs(f2 - f0); ln = int(max(mm.end[m[i]] - mm.pos[m[i]], 0))
-            diag = bool(d >= s["min_frequency_difference"] and (np.isnan(fh) or s["het_frequency_min"] <= fh <= s["het_frequency_max"]))
+            diag = bool(d >= s["min_frequency_difference"] - 1e-9 and (np.isnan(fh) or s["het_frequency_min"] <= fh <= s["het_frequency_max"]))
             rows.append({"interval": r.interval, "chrom": r.chrom, "start": int(mm.pos[m[i]]), "end": int(mm.end[m[i]]), "variant_id": str(mm.ids[m[i]]), "length_bp": ln,
                          "arrangement_with_deletion": "class 2" if f2 > f0 else "class 0", "deletion_frequency_class_0": round(f0, 3),
                          "deletion_frequency_heterokaryotypes": round(fh, 3) if not np.isnan(fh) else np.nan, "deletion_frequency_class_2": round(f2, 3),
@@ -545,7 +545,7 @@ def _checks(row, res, template, s):
     row["check_primers_flank_breakpoint"] = bool(fs >= 0 and rs >= 0 and fs + len(f) <= res["consbp"] <= rs)
     amp = (rs + len(r) - fs) if (fs >= 0 and rs >= 0) else -1
     row["check_products_recomputed"] = bool(amp == res["band_deleted"] and res["band_undeleted"] == res["band_deleted"] + row["length_bp"])
-    row["check_frequency_difference"] = bool(row["frequency_difference"] >= s["min_frequency_difference"])
+    row["check_frequency_difference"] = bool(row["frequency_difference"] >= s["min_frequency_difference"] - 1e-9)
     row["check_gel_resolvable_design"] = bool(res.get("gel_resolvable_design"))
     row["tm_difference_pair"] = round(abs(res["Tm_F"] - res["Tm_R"]), 1)
     row["min_gc_percent"] = min(res["GC_F"], res["GC_R"])
@@ -600,7 +600,7 @@ def run_step(run):
     prim, per_interval = [], []
     by_iv = {k: g for k, g in S.groupby("interval", sort=False)} if len(S) else {}
     cls_n = {n: (int((geno[n] == 0).sum()), int((geno[n] == 1).sum()), int((geno[n] == 2).sum())) for n in iv.interval}
-    k_marker = 0
+    k_marker = k_relaxed = 0
     for r in iv.itertuples():
         g = by_iv.get(r.interval)
         row = {"interval": r.interval, "chrom": r.chrom, "interval_start": r.start, "interval_end": r.end, "n_class_0": cls_n[r.interval][0],
@@ -621,7 +621,7 @@ def run_step(run):
                 rx = s.get("relaxed_frequency_difference")
                 if rx is not None:                              # tried after every main candidate, only while the interval has no pair
                     h = g.deletion_frequency_heterokaryotypes
-                    cand = pd.concat([cand, g[~g.diagnostic & g.gel_resolvable & (g._d >= rx) & (h.isna() | h.between(s["het_frequency_min"], s["het_frequency_max"]))]])
+                    cand = pd.concat([cand, g[~g.diagnostic & g.gel_resolvable & (g._d >= rx - 1e-9) & (h.isna() | h.between(s["het_frequency_min"], s["het_frequency_max"]))]])
             for idx, q in cand.iterrows():
                 relaxed = not q.diagnostic
                 if picks is None and (made >= npi or (relaxed and made)):
@@ -635,8 +635,10 @@ def run_step(run):
                 S.at[idx, "design_status"] = res["status"]; statuses.append(res["status"])
                 if res["status"] != "ok":
                     continue
-                made += 1; k_marker += 1; S.at[idx, "selected"] = True
-                p = {"marker": f"M{k_marker:02d}", "marker_tier": "relaxed" if relaxed and picks is None else "main" if not relaxed else "picked", **{k: q[k] for k in ("interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion",
+                made += 1; S.at[idx, "selected"] = True
+                weak = relaxed and picks is None
+                k_relaxed += weak; k_marker += not weak
+                p = {"marker": f"R{k_relaxed:02d}" if weak else f"M{k_marker:02d}", "marker_tier": "relaxed" if relaxed and picks is None else "main" if not relaxed else "picked", **{k: q[k] for k in ("interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion",
                                                                            "deletion_frequency_class_0", "deletion_frequency_heterokaryotypes", "deletion_frequency_class_2",
                                                                            "frequency_difference", "carrier_frequency_class_0", "carrier_frequency_class_2")},
                      "forward_primer": res["fwd"], "reverse_primer": res["rev"], "length_forward": res["len_F"], "length_reverse": res["len_R"],

@@ -679,6 +679,17 @@ class Run:
                             conc[name] = float(max((v[both] == src[name][both]).mean(), (v[both] == 2 - src[name][both]).mean()))
                 final[name] = v
                 info[name] = {"source": "supplied genotypes (--haplotypes)", "tier": "", "label": "", "markers": "supplied"}
+            gone = []                                           # the same inversion found again by the scan would count twice
+            for name in [k for k in final if info[k]["source"] == "scan"]:
+                for h in self.hap_given.ids:
+                    both = (final[name] >= 0) & (final[h] >= 0)
+                    x, y = final[name][both].astype(float), final[h][both].astype(float)
+                    if both.sum() >= 10 and x.std() > 0 and y.std() > 0 and np.corrcoef(x, y)[0, 1] ** 2 >= .8:
+                        gone.append(name); break
+            for name in gone:
+                del final[name], info[name]
+            if gone:
+                summ["notes"].append(f"{len(gone)} scan intervals left out of the genotype matrix: their genotypes repeat a supplied interval (r2 >= 0.8)")
             if conc and len(S):
                 S["concordance_with_supplied_genotypes"] = S.interval.map(conc)
                 summ["median_concordance_with_supplied_genotypes"] = float(np.median(list(conc.values())))
