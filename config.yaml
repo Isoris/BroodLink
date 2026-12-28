@@ -183,6 +183,7 @@ pcr:
   selection:
     min_called_per_class: 5
     min_frequency_difference: 0.9
+    relaxed_frequency_difference: 0.8 # only for an interval without a pair at the main threshold (marker_tier = relaxed, a weaker marker); null = no second try
     het_frequency_min: 0.3
     het_frequency_max: 0.7
     screen_flank_bp: 100
@@ -272,6 +273,9 @@ breeding:
   marker_min_called: 5                # individuals with a genotype needed in a component and outside it
   markers_per_group: 10               # panel: markers per component and class
   marker_spacing_bp: 1000000          # panel: smallest distance between two markers of one component on a chromosome
+  sampling_orders: 400                # sampling schemes: orders per scheme
+  sampling_max_missing: 0.05          # variants with more missing genotypes are left out
+  sampling_rare: 0.10                 # rare = carried by fewer than this share of the individuals
   max_markers_per_class: 50000        # markers screened per class (a seeded sample above it; stated in the table)
   panel_permutations: 20              # component labels permuted over whole families (chance level of the assignment)
   flank_bp: 200                       # reference sequence written on each side of a panel marker (needs --reference)

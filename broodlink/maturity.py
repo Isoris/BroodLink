@@ -63,6 +63,7 @@ PARTS = {
     "relatedness.ml": (EXPERIMENTAL, "likelihood estimator of k0 / k1 / k2: in the code, not called by any step, not tested"),
     "crossing": (EXPERIMENTAL, "Mendelian expectations against known answers and parity with the tables of the original cohort; no cross was made to check an expectation"),
     "crossing_plan": (EXPERIMENTAL, "expected values and pairings checked against known answers; no cross was made to check an expectation"),
+    "breeding.component_diversity": (EXPERIMENTAL, "known answers and parity with the stored tables of the original cohort (component diversity, sampling schemes); marker priority uses two of its four flags"),
     "pcr.insertions": (EXPERIMENTAL, "planted insertions in every VCF form are found and their product sizes recovered; no parity with an earlier table and no laboratory test"),
     "breeding.component_markers": (EXPERIMENTAL, "assignment is tested on families left out, against permuted component labels; the markers were not tested on fish of another cohort or in a laboratory"),
     "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),

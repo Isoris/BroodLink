@@ -112,6 +112,7 @@ DEFAULTS = {
         "selection": {                             # the rules of the published screening table
             "min_called_per_class": 5,             # called individuals in each homokaryotype class (smallest value in the published table)
             "min_frequency_difference": 0.90,      # deletion allele frequency, class 2 against class 0
+            "relaxed_frequency_difference": 0.80,  # used only for an interval without a pair at the main threshold (marker_tier = relaxed, a weaker marker); null = no second try
             "het_frequency_min": 0.30, "het_frequency_max": 0.70,   # heterokaryotypes near one half
             "screen_flank_bp": 100,                # generic pair of the screen: 2 x 100 bp of flank (bands 200 and 200 + length)
             "min_deletion_bp": 60, "max_deletion_bp": 1800,         # gel-resolvable: long band of the screen <= 2 kb; band difference >= 60 bp
@@ -154,6 +155,7 @@ DEFAULTS = {
         "marker_min_called": 5,                    # individuals with a genotype needed in a component and outside it
         "markers_per_group": 10,                   # panel: markers per component and class
         "marker_spacing_bp": 1000000,              # panel: smallest distance between two markers of one component on a chromosome
+        "sampling_orders": 400, "sampling_max_missing": 0.05, "sampling_rare": 0.10,   # sampling schemes: orders per scheme; variants used; what counts as rare
         "max_markers_per_class": 50000,            # markers screened per class (a seeded sample above it; stated in the table)
         "panel_permutations": 20,                  # component labels permuted over whole families (chance level of the assignment)
         "flank_bp": 200,                           # reference sequence written on each side of a panel marker (needs --reference)

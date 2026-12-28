@@ -169,3 +169,24 @@ def test_detection_only_file_gives_candidates_not_markers(world):
 def test_merge_keeps_different_insertions_apart():
     g = pi.merge_records(np.array([100, 105, 112, 112, 500]), np.array([60., 62., 200., np.nan, 60.]), 20)
     assert sorted(map(tuple, g)) == [(0, 1), (2,), (3,), (4,)]
+
+
+@needs_primer3
+def test_relaxed_tier_only_when_the_main_threshold_gives_nothing(world):
+    from broodlink.io import MarkerSet
+    k = np.array(K)
+    weak = np.where(k == 2, 2, np.where(k == 1, 1, 0)).astype(np.int8)
+    weak[np.flatnonzero(k == 2)[:2]] = 1                          # 0.90 of the alleles in class 2 ...
+    weak[np.flatnonzero(k == 0)[:1]] = 1                          # ... and 0.05 in class 0: difference 0.85
+    W = pd.DataFrame({"individual": world.samples, "i1": K, "i2": K})
+
+    def go(**sel):
+        G = np.stack([k.astype(np.int8), weak, weak])
+        ms = MarkerSet("DEL (gt)", "DEL", "gt", "x", world.samples, np.array(["c1"] * 3), np.array([3000, 5000, 15000]), np.array([3400, 5400, 15400]), np.array(["main1", "weak1", "weak2"]), G)
+        run = SimpleNamespace(cfg=load_config(), sets=[ms], t={"haplotypes": {"genotypes": W}}, a=SimpleNamespace(primer_engine=None, pcr_picks=None), reference=pcr.Fasta(str(world.d / "r.fa")), note=lambda x: None,
+                              interval_coords=lambda: {"i1": ("c1", 1000, 10000), "i2": ("c1", 12000, 20000)})
+        run.cfg["pcr"]["selection"].update(sel)
+        return pcr.run_step(run)[0]["primers"][0].set_index("interval")
+    P = go()
+    assert P.loc["i1", ["variant_id", "marker_tier"]].tolist() == ["main1", "main"] and P.loc["i2", ["variant_id", "marker_tier"]].tolist() == ["weak2", "relaxed"]
+    assert not P.loc["i2", "check_frequency_difference"] and list(go(relaxed_frequency_difference=None).index) == ["i1"]

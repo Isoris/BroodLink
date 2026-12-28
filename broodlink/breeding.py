@@ -15,7 +15,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from . import __version__, crossing, maturity, pcr, pcr_insertions
+from . import __version__, crossing, diversity, maturity, pcr, pcr_insertions
 from .exports import components, kinship_matrix, settings
 from .io import InputError, detail, write_tsv
 
@@ -285,6 +285,27 @@ def write_breeding(run):
         full[i, j] = full[j, i] = th
         plan.from_run(run, fish, family, full, focal)
         layers.append(("crossing plan", "RUN", "START_HERE.html in the run folder"))
+        notes = []
+        part = "breeding.component_diversity"
+        put(diversity.component_diversity(K, names, family, comp, c["permutations"], run.seed), "component_diversity.tsv", "Per interval: genotype diversity and heterokaryotypes inside and between the pedigree components, beside component labels permuted over whole families.", part)
+        net = np.flatnonzero((comp != crossing.NO_GROUP) & (family != ""))
+        if len(net) >= 10:
+            sub = [fish[x] for x in net]
+            A, B = diversity.sampling(diversity.variant_states(K[net], names, getattr(run, "sets", []) or [], sub, c["sampling_max_missing"], c["sampling_rare"], 20000, run.seed), family[net], comp[net], c["sampling_orders"], run.seed)
+            text = f"{len(net)} individuals of the pedigree components; {c['sampling_orders']} orders per scheme. States are those present in these individuals; variant calls are not validated."
+            put(A, "sampling_schemes.tsv", "Variant states recovered as individuals are added under four schemes. " + text, part)
+            put(B, "sampling_individuals_needed.tsv", "Individuals needed for 50, 90 and 99 % of the states (mean curve). " + text, part)
+        U = run.t["relatedness"].get("unrelated")
+        un = np.array([x for x, f in enumerate(fish) if U is not None and f in set(U.individual.astype(str))], int)
+        have = {}
+        for key in ("insertion_primers", "primers"):
+            t = run.t.get("pcr", {}).get(key)
+            if t is not None and len(t):
+                for r in t.itertuples():
+                    lost = getattr(run, "reference", None) is not None and getattr(r, "in_silico_products_at_locus", 1) == 0
+                    have[r.interval] = "no product at the locus" if lost else ("insertion" if key == "insertion_primers" else r.marker_tier if r.marker_tier != "picked" else "main")
+        put(diversity.priority(K, names, un, have), "marker_priority.tsv", "Order in which to genotype the inversions: rare arrangement and departure from Hardy-Weinberg proportions, against the markers of this run. A planning order, not a breeding value.", part)
+        layers.append(("diversity, sampling, marker priority", "RUN", "" if len(net) >= 10 else "sampling schemes NOT_RUN {fewer than 10 individuals in components}"))
     notes = []
     n_cc = len(set(comp) - {crossing.NO_GROUP})
     sets = [s for s in getattr(run, "sets", []) if s.n]

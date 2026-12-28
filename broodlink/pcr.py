@@ -511,7 +511,7 @@ def screen(intervals, geno, samples, dels, cfg, tags=None):
 
 
 # ----------------------------------------------------------------------------- the step
-PRIMER_COLS = ["marker", "interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion", "deletion_frequency_class_0",
+PRIMER_COLS = ["marker", "marker_tier", "interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion", "deletion_frequency_class_0",
                "deletion_frequency_heterokaryotypes", "deletion_frequency_class_2", "frequency_difference", "carrier_frequency_class_0", "carrier_frequency_class_2",
                "forward_primer", "reverse_primer", "length_forward", "length_reverse", "tm_forward", "tm_reverse", "gc_forward_percent", "gc_reverse_percent",
                "product_with_deletion_bp", "product_without_deletion_bp", "product_difference_bp", "design_source", "engine", "design_sequence",
@@ -618,8 +618,13 @@ def run_step(run):
                 missing = [w for w in want if w not in set(g.variant_id)]
             else:
                 cand = g[g.diagnostic & g.gel_resolvable]; missing = []
+                rx = s.get("relaxed_frequency_difference")
+                if rx is not None:                              # tried after every main candidate, only while the interval has no pair
+                    h = g.deletion_frequency_heterokaryotypes
+                    cand = pd.concat([cand, g[~g.diagnostic & g.gel_resolvable & (g._d >= rx) & (h.isna() | h.between(s["het_frequency_min"], s["het_frequency_max"]))]])
             for idx, q in cand.iterrows():
-                if made >= npi and picks is None:
+                relaxed = not q.diagnostic
+                if picks is None and (made >= npi or (relaxed and made)):
                     break
                 tried += 1
                 t, bp, src = sequence(q.chrom, q.start, q.end, q.variant_id)
@@ -631,7 +636,7 @@ def run_step(run):
                 if res["status"] != "ok":
                     continue
                 made += 1; k_marker += 1; S.at[idx, "selected"] = True
-                p = {"marker": f"M{k_marker:02d}", **{k: q[k] for k in ("interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion",
+                p = {"marker": f"M{k_marker:02d}", "marker_tier": "relaxed" if relaxed and picks is None else "main" if not relaxed else "picked", **{k: q[k] for k in ("interval", "variant_id", "chrom", "start", "end", "length_bp", "arrangement_with_deletion",
                                                                            "deletion_frequency_class_0", "deletion_frequency_heterokaryotypes", "deletion_frequency_class_2",
                                                                            "frequency_difference", "carrier_frequency_class_0", "carrier_frequency_class_2")},
                      "forward_primer": res["fwd"], "reverse_primer": res["rev"], "length_forward": res["len_F"], "length_reverse": res["len_R"],
@@ -684,13 +689,13 @@ def run_step(run):
     S = S.drop(columns=["_d"]) if len(S) else pd.DataFrame(columns=SCREEN_COLS)
     # ---- one table per interval: the marker counts joined with the primers
     I = pd.DataFrame(per_interval)
-    keep = ["marker", "variant_id", "start", "end", "length_bp", "arrangement_with_deletion", "deletion_frequency_class_0", "deletion_frequency_heterokaryotypes",
+    keep = ["marker", "marker_tier", "variant_id", "start", "end", "length_bp", "arrangement_with_deletion", "deletion_frequency_class_0", "deletion_frequency_heterokaryotypes",
             "deletion_frequency_class_2", "frequency_difference", "forward_primer", "reverse_primer", "tm_forward", "tm_reverse", "gc_forward_percent",
             "gc_reverse_percent", "product_with_deletion_bp", "product_without_deletion_bp", "design_source", "engine", "in_silico_products_at_locus",
             "in_silico_product_at_locus_bp", "in_silico_products_off_target"]
     C = I.merge(P[["interval"] + keep].rename(columns={"start": "deletion_start", "end": "deletion_end"}), on="interval", how="left")
     C = C[[x for x in C.columns if x != "reason_no_marker"] + ["reason_no_marker"]]
-    for col in ("marker", "variant_id", "arrangement_with_deletion", "forward_primer", "reverse_primer", "design_source", "engine"):
+    for col in ("marker", "marker_tier", "variant_id", "arrangement_with_deletion", "forward_primer", "reverse_primer", "design_source", "engine"):
         C[col] = C[col].fillna("")
     O = pd.DataFrame([{"name": f"{q.marker}_{w}", "sequence": seq, "marker": q.marker, "interval": q.interval, "variant_id": q.variant_id, "length": len(seq), "tm": t}
                       for q in P.itertuples() for w, seq, t in (("F", q.forward_primer, q.tm_forward), ("R", q.reverse_primer, q.tm_reverse))], columns=ORDER_COLS)
@@ -704,7 +709,7 @@ def run_step(run):
                        f"(2 x {s['screen_flank_bp']} bp of flank), diagnostic (difference >= {s['min_frequency_difference']}, heterokaryotypes at {s['het_frequency_min']}-{s['het_frequency_max']}), "
                        f"gel_resolvable (deletion of {s['min_deletion_bp']}-{s['max_deletion_bp']} bp), rank inside the interval (largest difference first), the status of the primer design "
                        "where it was tried, and selected."),
-        "primers": (P, "pcr_primers.tsv", f"Designed primer pairs, one row per pair ({eng_txt}). {tmc}. Products: with the deletion = distance between the primers across the junction; "
+        "primers": (P, "pcr_primers.tsv", f"Designed primer pairs, one row per pair ({eng_txt}). marker_tier relaxed: frequency difference >= {s.get('relaxed_frequency_difference')} only, tried when an interval has no pair at {s['min_frequency_difference']}; a weaker marker. {tmc}. Products: with the deletion = distance between the primers across the junction; "
                     "without = that plus the deletion length. design_source says which sequence each pair was designed on. Checks: primers are exact substrings of the design sequence and flank "
                     "the breakpoint; products recomputed from the primer positions; in-silico PCR against --reference when given (<= "
                     f"{c['in_silico']['max_mismatches']} mismatches per primer, 3' base matching, products {c['in_silico']['product_min']}-{c['in_silico']['product_max']} bp, at the locus = within "
@@ -719,7 +724,7 @@ def run_step(run):
             "tm_conditions": tmc, "n_intervals": n_iv, "n_intervals_with_marker": n_with, "n_intervals_without_marker": n_iv - n_with,
             "intervals_without_marker": {r.interval: r.reason_no_marker for r in I.itertuples() if not r.n_primer_pairs},
             "n_deletions_screened": int(len(S)), "n_diagnostic": int(S.diagnostic.sum()) if len(S) else 0,
-            "n_diagnostic_gel_resolvable": int((S.diagnostic & S.gel_resolvable).sum()) if len(S) else 0, "n_primer_pairs": int(len(P)),
+            "n_diagnostic_gel_resolvable": int((S.diagnostic & S.gel_resolvable).sum()) if len(S) else 0, "n_primer_pairs": int(len(P)), "n_primer_pairs_relaxed": int((P.marker_tier == "relaxed").sum()),
             "design_sources": src_counts, "picks_supplied": picks is not None, "markers_per_interval": npi,
             "reference_given": fa is not None, "reference_index": getattr(fa, "indexed_from", "") if fa is not None else "", "in_silico_ran": ins_ran,
             "n_consensus_available": int(len(cons)), "deletion_input": dels.name}
@@ -733,7 +738,7 @@ def run_step(run):
             summ.update({"n_in_silico_product_at_locus": int((P.in_silico_products_at_locus > 0).sum()), "n_in_silico_off_target": int((P.in_silico_products_off_target > 0).sum()),
                          "n_in_silico_within_5bp": int(P.check_in_silico_product_within_5bp.sum())})
     src_txt = "; ".join(f"{k}: {v} pairs" for k, v in src_counts.items()) or "no pair designed"
-    run.note(f"PCR markers: {len(P)} primer pairs for {n_with} of {n_iv} intervals, designed with {eng_txt} on: {src_txt}. In-silico design only; no laboratory test.")
+    run.note(f"PCR markers: {len(P)} primer pairs for {n_with} of {n_iv} intervals ({int((P.marker_tier == 'relaxed').sum())} at the relaxed threshold), designed with {eng_txt} on: {src_txt}. In-silico design only; no laboratory test.")
     conf = "benchmarked" if engine == "primer3" else "provisional"
     why = ((f"Primer3 with the settings recovered from the published primer table of the original study (33 of its 35 pairs returned exactly); " if engine == "primer3" else
             "built-in routine (primer3-py not installed or engine set to builtin): not the published procedure; ") +
