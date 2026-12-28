@@ -422,6 +422,8 @@ def write_all(run, figures=True):
     detail("tracks/ (GFF3 + BED)")
     from .exports import write_exports
     write_exports(run)
+    from .breeding import write_breeding
+    write_breeding(run)
     write_tsv(maturity.table(), os.path.join(out, "maturity.tsv"), run.header("Maturity label of every step, part of a step and export file: [TESTED] = unit tests and a known-answer or control pass; [EXPERIMENTAL] = runs, not validated against an independent answer; [METHOD NOT YET CORRECT] = known or suspected wrong method. A label describes the method and its tests, not this run."))
     man = None
     if figures:
@@ -433,5 +435,5 @@ def write_all(run, figures=True):
         fh.write(methods_text(run))
     from .config import dump_config
     dump_config(run.cfg, os.path.join(out, "config_used.yaml"))
-    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/)")
+    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/, breeding/)")
     log(f"start with {os.path.join(out, 'run_report.md')}")

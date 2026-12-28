@@ -36,6 +36,8 @@ def add_inputs(p):
     g.add_argument("--consensus-vcf", metavar="VCF", help="SV VCF carrying the split-read consensus of the deletions (INFO CONSENSUS / CONSBP, DELLY) when the genotypes are given in another file; optional: PCR-marker step only")
     g.add_argument("--pcr-picks", metavar="TSV", help="design primers on these deletions instead of the automatic choice (columns interval, variant_id); optional")
     g.add_argument("--primer-engine", choices=["primer3", "builtin"], help="primer design engine (default: config pcr.engine = primer3, the original procedure; falls back to builtin when primer3-py is not installed)")
+    g.add_argument("--focal", metavar="TSV", help="structural-haplotype intervals whose heterokaryotypes are to be avoided in crosses (column interval); optional, folder breeding/ only")
+    g.add_argument("--centromeres", metavar="BED", help="candidate centromeres (chrom, start, end): intervals that overlap one are the focal intervals when --focal is not given; optional, folder breeding/ only")
     o = p.add_argument_group("run")
     o.add_argument("--auto-exclude", action="store_true", help="remove low-coverage samples and one sample of each pair with identical genotypes (default: flag only)")
     o.add_argument("--out", default="broodlink_out", metavar="DIR")
@@ -115,6 +117,8 @@ def main(argv=None):
         run.execute(compute=[])
         from .exports import write_exports
         made = write_exports(run)
+        from .breeding import write_breeding
+        write_breeding(run)
         from .io import log
         log(f"done: {len(made)} files in {run.out}/exports" if made else "nothing to export: step 02_families has not been run in --out")
         return 0

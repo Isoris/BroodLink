@@ -204,6 +204,23 @@ def plans(T, i, j, m, focal, n_random, seed):
     return pd.DataFrame(rows), pd.concat(out)
 
 
+def compute(k, fish, family, comp, i, j, th, focal, kin_max, max_het=None, sex=None, permutations=1000, random_plans=20, seed=20261208, plan_limit=600):
+    """every crossing table from arrays -> (tables, allowed pairs, notes)"""
+    notes = []
+    T = pair_table(fish, k, i, j, th, focal, family, comp, kin_max, sex)
+    m = allowed(T, kin_max, max_het if focal else None, sex is not None)
+    groups = sorted(set(comp) - {NO_GROUP}) + ([NO_GROUP] if (comp == NO_GROUP).any() else [])
+    out = {"CROSSING_PAIRS": T, "CROSSING_GROUP_MATRIX": group_matrix(T, groups), "CROSSING_GROUP_NULL": matrix_null(T, family, comp, i, j, permutations, seed),
+           "CROSSING_RULE_COST": rule_cost(T, k, family, comp, i, j, kin_max, focal, sex is not None)}
+    if not m.any():
+        notes.append("no pair is allowed by the rule: no pairing plan")
+    elif len(fish) > plan_limit:
+        notes.append(f"pairing plans NOT_RUN: {len(fish)} individuals, limit {plan_limit} (exact matching is slow above it)")
+    else:
+        out["CROSSING_PLANS"], out["CROSSING_PLAN_PAIRS"] = plans(T, i, j, m, focal, random_plans, seed)
+    return out, m, notes
+
+
 def run(a):
     K = pd.read_csv(a.karyotypes, sep="\t", comment="#", index_col=0)
     K.index, K.columns = K.index.astype(str), K.columns.astype(str)
@@ -250,12 +267,8 @@ def run(a):
     if len(i) < want:
         notes.append(f"{want - len(i)} of {want} pairs have no kinship value and are left out")
     k = K.to_numpy(float)
-    T = pair_table(fish, k, i, j, th, focal, family, comp, a.kin_max, sex)
-    m = allowed(T, a.kin_max, a.max_het if focal else None, a.use_sex)
-    groups = sorted(set(comp) - {NO_GROUP}) + ([NO_GROUP] if (comp == NO_GROUP).any() else [])
-    out = {"CROSSING_PAIRS": T, "CROSSING_GROUP_MATRIX": group_matrix(T, groups), "CROSSING_GROUP_NULL": matrix_null(T, family, comp, i, j, a.permutations, a.seed),
-           "CROSSING_RULE_COST": rule_cost(T, k, family, comp, i, j, a.kin_max, focal, a.use_sex)}
-    out["CROSSING_PLANS"], out["CROSSING_PLAN_PAIRS"] = plans(T, i, j, m, focal, a.random_plans, a.seed)
+    out, m, more = compute(k, fish, family, comp, i, j, th, focal, a.kin_max, a.max_het, sex, a.permutations, a.random_plans, a.seed)
+    notes += more
     os.makedirs(a.out, exist_ok=True)
     from . import __version__
     from .maturity import EXPERIMENTAL
@@ -267,7 +280,7 @@ def run(a):
         with open(os.path.join(a.out, n + ".tsv"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(head) + "\n")
             t.to_csv(fh, sep="\t", index=False, float_format="%.6g")
-    print(f"{len(T)} pairs, {int(m.sum())} allowed; {len(focal)} focal intervals; {len(groups)} groups")
+    print(f"{len(m)} pairs, {int(m.sum())} allowed; {len(focal)} focal intervals; {len(out['CROSSING_GROUP_MATRIX'])} group cells")
     for n in notes:
         print("note: " + n)
     return out

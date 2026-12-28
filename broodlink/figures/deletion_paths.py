@@ -441,7 +441,7 @@ def fig_other_links(run, plt):
     base = []
     if len(pages) > cap:
         n_left = sum(len(pg) for pg in pages[cap:])
-        base.append(f"{sum(len(pg) for pg in pages[:cap])} of {len(blks)} links drawn on {cap} page{"s" if cap != 1 else ""} (figures.max_chain_figures), best status first; {n_left} links not drawn")
+        base.append(f"{sum(len(pg) for pg in pages[:cap])} of {len(blks)} links drawn on {cap} page{'s' if cap != 1 else ''} (figures.max_chain_figures), best status first; {n_left} links not drawn")
         pages = pages[:cap]
     base.append("quality track: % blank genotypes only; the read-support bar of the published figure has no input in BroodLink (sequencing depth is a different quantity)")
     dsum = run.s.get("network", {}).get("deletion_paths", {}) or {}
