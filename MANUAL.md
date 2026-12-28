@@ -231,7 +231,7 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # default suite, 46 tests
+pip install pytest && pytest                 # default suite, 85 tests
 pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
 pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute
