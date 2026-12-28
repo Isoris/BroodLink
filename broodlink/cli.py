@@ -64,6 +64,7 @@ def build_parser():
     add_inputs(sub.add_parser("export", help=f"rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out. "
                                              f"{maturity.NOT_CORRECT}: the pedigree files (parent assignment, founders, junction handling) and the sex columns (sex attribution); "
                                              "the label of every file is in exports/EXPORT_MANIFEST.tsv", epilog=caution))
+    add_inputs(sub.add_parser("heldout", help=f"{maturity.EXPERIMENTAL} rewrite only the folder heldout/ (families, slots and links tested on held-out markers) from the tables in --out"))
     from . import crossing, plan
     crossing.add_parser(sub)
     plan.add_parser(sub, add_inputs)
@@ -125,6 +126,11 @@ def main(argv=None):
         run.execute()
     elif a.cmd == "report":
         run.execute(compute=[])
+    elif a.cmd == "heldout":
+        run.execute(compute=[])
+        from .heldout import write_heldout
+        write_heldout(run)
+        return 0
     elif a.cmd == "export":
         run.execute(compute=[])
         from .exports import write_exports

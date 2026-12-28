@@ -23,6 +23,7 @@ QUICK_CFG = """seed: 1
 nomination: {n_permutations: 1000}
 family_effect: {n_permutations: 50}
 inversions: {min_unrelated: 20, snp_scan: {window_snps: 25, z_outlier: 2.5}, tier: {eta2_permutations: 50}, subclusters: {restarts: 2, n_permutations: 20}}
+heldout: {n_splits: 20, n_split_controls: 10, n_loo_controls: 5, n_pseudo_chains: 20, n_wrong_edges: 10, n_bootstrap: 200}
 """
 
 

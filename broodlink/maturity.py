@@ -66,6 +66,9 @@ PARTS = {
     "breeding.component_diversity": (EXPERIMENTAL, "known answers and parity with the stored tables of the original cohort (component diversity, sampling schemes); marker priority uses two of its four flags"),
     "pcr.insertions": (EXPERIMENTAL, "planted insertions in every VCF form are found and their product sizes recovered; no parity with an earlier table and no laboratory test"),
     "breeding.component_markers": (EXPERIMENTAL, "assignment is tested on families left out, against permuted component labels; the markers were not tested on fish of another cohort or in a laboratory"),
+    "heldout.compatibility": (EXPERIMENTAL, "parity with the tables of the original cohort and planted wrong fish; markers are linked, so a log-likelihood ratio per marker is a score, not a calibrated probability"),
+    "heldout.topology": (EXPERIMENTAL, "parity with the tables of the original cohort and planted slots; no path with known parents was tested"),
+    "heldout.links": (EXPERIMENTAL, "parity with the tables of the original cohort and planted links; conditional on the links found from relatedness, and the classes of the link audit are not independent evidence"),
     "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),
     "exports.sex": (NOT_CORRECT, SEX_NOTE),
 }

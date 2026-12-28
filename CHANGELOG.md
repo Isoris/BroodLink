@@ -11,6 +11,8 @@ New (28 December 2026)
 - `broodlink crossing` and the folder `breeding/`, written by every run: pairs, component matrix and its null, cost of
   each pairing rule, pairing plans; markers of the pedigree components with flanking sequence, microsatellites and
   primers, checked on families left out; diversity inside and between components; sampling schemes; marker priority.
+- Folder `heldout/`, written by every run (`broodlink heldout` rewrites it alone): families, two-edge paths and links tested on
+  markers that did not build them, each beside its null (halves of two families, pseudo-chains, wrong edges).
 - PCR markers on insertions, also from callers that write no reference genotypes (candidates only).
 - Second try at a relaxed threshold for intervals without a deletion marker (`marker_tier`,
   `pcr.selection.relaxed_frequency_difference`; null switches it off). A run can therefore return more primer pairs
