@@ -190,3 +190,7 @@ def test_relaxed_tier_only_when_the_main_threshold_gives_nothing(world):
     P = go()
     assert P.loc["i1", ["variant_id", "marker_tier"]].tolist() == ["main1", "main"] and P.loc["i2", ["variant_id", "marker_tier"]].tolist() == ["weak2", "relaxed"]
     assert not P.loc["i2", "check_frequency_difference"] and list(go(relaxed_frequency_difference=None).index) == ["i1"]
+
+
+def test_joined_ids_are_shortened_in_the_tables():
+    assert pi.short_id("a;b;c") == "a;b;c" and pi.short_id("a;b;c;d") == "a;(+3 more)"

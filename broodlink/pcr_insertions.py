@@ -52,6 +52,12 @@ def templates(fa, chrom, pos, q, flank):
     return out
 
 
+def short_id(x):
+    """a merged VCF can carry the ids of all its source records in one field: first id and the number left out; the position names the record"""
+    p = str(x).split(";")
+    return x if len(p) <= 3 else f"{p[0]};(+{len(p) - 1} more)"
+
+
 def has_site(primer, seq):
     return bool(seq) and (primer in seq or pcr.revcomp(primer) in seq)
 
@@ -200,6 +206,9 @@ def run_step(run):
                      ("in_silico_off_target_products", "off_target_products")):
             P[a] = P.marker.map(R[b])
         P["check_in_silico_product_equals_design"] = np.where(P.assay == "flanking", P.in_silico_product_at_locus_bp == P.product_without_insertion_bp, None)
+    for t in (S, P):
+        if len(t):
+            t["variant_id"] = t.variant_id.map(short_id)
     s = cfg["pcr"]["selection"]
     dg = S[S.diagnostic.astype(bool)] if len(S) else S
     cd = S[S.candidate.astype(bool) & ~S.diagnostic.astype(bool)] if len(S) else S
