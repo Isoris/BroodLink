@@ -54,7 +54,14 @@ hundred fish, many of them siblings, sequenced at low coverage), BroodLink
 | 07 Barcode | posterior of the shared parent per interval: prior x product over the families of the likelihood of their offspring with the private parent summed out (error 0.03; Hardy-Weinberg prior from the individuals in families); called at posterior >= 0.90. Tag evidence: variants homozygous in a fish of both families, at least 2 tags of difference >= 0.8 | `barcode.*` |
 | 08 Family effect | eta squared of each marker by family against permuted family labels | 1,000 permutations |
 | 09 Concordance | GRM of each marker class; AUC and recovery of within- against between-family pairs; bootstrap over families | 1,000 resamples |
-| 10 PCR markers | deletions inside an interval with a frequency difference >= 0.90 between the homokaryotype classes, heterokaryotypes at 0.30 to 0.70, length <= 1.8 kb; one flanking primer pair per interval (Primer3 settings of the original study, or a built-in routine) | `pcr.*` |
+| 10 PCR markers | deletions inside an interval with a frequency difference >= 0.90 between the homokaryotype classes, heterokaryotypes at 0.30 to 0.70, length <= 1.8 kb; one flanking primer pair per interval (Primer3 settings of the original study, or a built-in routine). An interval without a pair is tried again at 0.80 (`marker_tier` relaxed) | `pcr.*` |
+| 10 Insertions | same rule for insertions of at least 20 bp when the file has reference genotypes. Without them: share of fish with a detection, difference >= 0.7 between the homokaryotype classes and above every one of 20 label shuffles; candidate only. Records within 20 bp and 10 % of length are one insertion | `pcr.insertions.*` |
+| Breeding: crossing | every pair: kinship, share of intervals expected heterokaryotypic in the offspring (Mendel); plans = exact maximum-weight matching under the kinship rule, beside random plans; component contrast against labels permuted over whole families | `breeding.*` |
+| Breeding: component markers | per variant class: frequency difference between one pedigree component and the others; checked by assigning each family with markers chosen without it, beside permuted component labels | `breeding.*` |
+| Breeding: diversity | genotype entropy = inside + between components; HT - HO = (HT - HS) + (HS - HO); null: component labels permuted over whole families | `breeding.permutations` |
+| Breeding: sampling | variant states recovered in n fish: random, one per family, one per component, family by family | `breeding.sampling_*` |
+| Breeding: marker priority | rarer arrangement < 0.30, or Hardy-Weinberg exact test q <= 0.01 in unrelated fish, against the presence of a marker | |
+| Plan page | expected heterozygosity of an offspring per site p1(1 - p2) + p2(1 - p1); kinship KING-robust when none is given | `broodlink plan --help` |
 | Exports (pedigree files and sex columns [METHOD NOT YET CORRECT]) | PLINK `.fam`, covariates, kinship matrices, karyotype and tag-variant VCF, long feature table, frequencies and fixed differences per group | `exports.*` |
 
 Sources of every rule and threshold: [docs/EXTRACTED_METHOD.md](docs/EXTRACTED_METHOD.md).
@@ -97,6 +104,8 @@ A label describes the method and its tests, not one run.
 |---|---|---|
 | Steps 00 QC, 01 relatedness, 03 nomination, 04 audit, 05 network (components, slot limit), 08 family effect, 09 concordance, 10 PCR markers | [TESTED] | simulated cohort with known truth; published numbers of the catfish cohort returned where stated in docs/REPRODUCTION.md. PCR primers are in-silico designs |
 | Step 06, karyotypes of supplied intervals | [TESTED] | simulated truth |
+| `broodlink crossing`, `broodlink plan`, folder `breeding/` | [EXPERIMENTAL] | known answers; crossing, diversity and sampling tables equal those of the original cohort; no cross was made to check an expectation |
+| Step 10, insertion markers | [EXPERIMENTAL] | planted insertions recovered; no laboratory test |
 | Step 06, scan for intervals | [EXPERIMENTAL] | candidates, not validated |
 | Step 06, arrangement-tag screen | [EXPERIMENTAL] | no independent answer |
 | Step 02, family reconstruction | [EXPERIMENTAL] | the simulated families and the 51 published families are returned, but no independent pedigree check exists (no known parents, no pedigree records) |
@@ -135,7 +144,7 @@ about 20,000 permutations ([docs/SWEEP.md](docs/SWEEP.md)).
 
 ## 8. Tests
 
-`pytest` (46 tests, the default suite): unit tests of every rule, runs of the simulated cohort in each
+`pytest` (85 tests, the default suite): unit tests of every rule, runs of the simulated cohort in each
 input mode against the simulated truth, and the exports. `pytest -m slow` (21 tests): the tests that
 need the full run of the example with every figure, among them the comparison with the stored
 example outputs. No test needs the catfish cohort.
@@ -145,6 +154,8 @@ example outputs. No test needs the catfish cohort.
 A correct pedigree inference and sex attribution (section 6).
 
 A tested likelihood estimator of k0 / k1 / k2 (one is in the code, not called by any step);
-the parental-slot topology test of a junction; held-out validation of links; an exact maximum
+the parental-slot topology test of a junction; held-out validation of links; runs of homozygosity (F_ROH); nucleotide
+diversity and differentiation inside and between arrangements; consequence classes of coding variants; static figures of
+the breeding tables (the page draws them); marker-priority flags for arrangement diversity and immune genes; an exact maximum
 unrelated set; reading BCF; PLINK binary output; search of primers in a second assembly within
 one run.

@@ -4,6 +4,20 @@
 
 Review of 8 December 2026 against the use of BroodLink in the hatchery manuscript.
 
+New (28 December 2026)
+
+- `broodlink plan`: which fish to cross with which, as one page (`START_HERE.html`), from a VCF, known markers, PCR
+  bands or karyotypes. Every `broodlink run` writes the page too.
+- `broodlink crossing` and the folder `breeding/`, written by every run: pairs, component matrix and its null, cost of
+  each pairing rule, pairing plans; markers of the pedigree components with flanking sequence, microsatellites and
+  primers, checked on families left out; diversity inside and between components; sampling schemes; marker priority.
+- PCR markers on insertions, also from callers that write no reference genotypes (candidates only).
+- Second try at a relaxed threshold for intervals without a deletion marker (`marker_tier`,
+  `pcr.selection.relaxed_frequency_difference`; null switches it off). A run can therefore return more primer pairs
+  than before; the pairs at the main threshold do not change.
+
+Fixed: `deletion_paths.py` and `pcr.py` did not compile on Python before 3.12 (nested quotes in f-strings).
+
 New
 
 - Folder `exports/` and the command `broodlink export` (module `broodlink/exports.py`, config

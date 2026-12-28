@@ -33,6 +33,24 @@ African catfish broodstock) and generalised. The refactored code returns that st
 from its intermediate tables ([docs/REPRODUCTION.md](docs/REPRODUCTION.md)). It has been run on
 two data sets: that cohort and a simulated one. Please read [Limits](#limits) before using it.
 
+## Which fish should I cross? (`broodlink plan`)
+
+[EXPERIMENTAL] In the development version 0.3.0.dev0. Give what you have; open one page, `START_HERE.html`.
+
+| You have | Command |
+|---|---|
+| a VCF of your fish (whole genome, a chip, GBS) | `broodlink plan my_fish.vcf.gz --out my_plan` |
+| the same, and the inversion markers of an earlier run | `broodlink plan my_fish.vcf.gz --markers pcr_primers.tsv --out my_plan` |
+| only PCR bands read from a gel, a few fish are enough | `broodlink plan --bands my_gel.tsv --markers pcr_primers.tsv --out my_plan` |
+| inversion genotypes 0 / 1 / 2 already | `broodlink plan --karyotypes my_karyotypes.tsv --out my_plan` |
+
+The page says which fish to cross with which, for three goals (both types of the inversions in the offspring,
+heterozygosity, or the two together), the best partners of any one fish, a landscape of all crosses, a
+fish x fish map, the inversions of your fish, and the primers to order. The same content is in TSV files beside it.
+Add `--samples` with a column `sex` to pair males with females only, and `--reference` to a VCF run to get primers.
+From bands or inversion genotypes alone the plan does not know who is related to whom: add `--kinship`, or cross
+only fish that you know to be unrelated. Expected values follow Mendel's rules; no cross was made to test them.
+
 ## How to run
 
 You need Python 3.10 or later and git. Everything below takes a few minutes.
@@ -124,7 +142,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (46 tests; the unit tests alone,
+Run the tests with `pip install pytest && pytest` (85 tests; the unit tests alone,
 `pytest tests/test_units.py`, take under a minute). The 21 tests that need the full example run with
 every figure are left out by default: `pytest -m slow`.
 
@@ -181,6 +199,8 @@ broodlink_out/
   tables/ (TSV + one XLSX with a definitions sheet)   tracks/ (GFF3, BED)
   figures/ (PNG 450 dpi + PDF, MANIFEST.tsv, LEDGER.tsv = every number printed in a panel and its source table)
   exports/ (PLINK .fam, covariates, kinship matrices, karyotype VCF, long feature table, frequencies per group)
+  START_HERE.html (0.3.0.dev0: which fish to cross with which; opens in a browser, no internet needed)
+  breeding/ (0.3.0.dev0: every pair, pairing plans, component markers with microsatellites, diversity, sampling, marker priority)
 ```
 
 Every folder has a `README.txt` describing its files and columns. Every table starts with

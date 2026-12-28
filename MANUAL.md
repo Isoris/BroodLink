@@ -74,7 +74,9 @@ What runs with which inputs:
 
 | Command | What it does |
 |---|---|
-| `broodlink run` | every step, then tables, figures, tracks, reports, exports |
+| `broodlink plan` | which fish to cross with which, as one page; from a VCF, known markers, PCR bands or karyotypes [EXPERIMENTAL] |
+| `broodlink run` | every step, then tables, figures, tracks, reports, exports, `breeding/` and `START_HERE.html` |
+| `broodlink crossing` | the crossing tables alone, from a karyotype table and a kinship table [EXPERIMENTAL] |
 | `broodlink qc`, `relatedness`, `families`, `nominate`, `audit`, `network`, `haplotypes`, `barcode`, `family-effect`, `concordance`, `pcr-markers` | one step again; earlier steps are read from `--out`, later steps are not re-run |
 | `broodlink report` | tables, figures, tracks, reports and exports again from the tables in `--out` |
 | `broodlink export` | the folder `exports/` again, nothing else (pedigree files and sex columns [METHOD NOT YET CORRECT]) |
@@ -83,6 +85,22 @@ What runs with which inputs:
 
 Give the same input options to a later command as to the run. Useful options: `--seed`,
 `--permutations N` (quick tests), `--no-figures`, `--quiet`, `--no-inversion-scan`.
+
+### 4.1 `broodlink plan`
+
+- **VCF alone**: the whole run is made (families, inversion scan, markers), then the page.
+- **VCF or `--karyotypes`, with or without `--markers`**: the inversion genotypes are read, not inferred. Kinship is
+  estimated from the VCF when a pair shares at least 1,000 sites (KING-robust), or read from `--kinship`.
+- **`--bands`**: one row per fish, one column per marker: `short`, `long`, `both`, a size in bp, or empty. Empty or
+  unreadable is missing, never "type 0".
+
+`--markers` takes `10_pcr_markers/pcr_primers.tsv` of an earlier run. A marker is reliable only in the stock it was
+designed in: check a few fish of known type before using it in another stock.
+
+Fish at or above `--kin-max` (0.0884, second degree) are never paired. With sexes, a male serves `--male-uses`
+females (default 1). `--focal` names the inversions whose heterokaryotypes you want to avoid, for example those
+that span the centromere. Without `--focal` the suggested plan favours offspring with both types; whether such
+fish perform better, or are less fertile, was not tested here.
 
 ## 5. Reading the results
 
@@ -98,7 +116,13 @@ capability table that says for each step whether it ran in a benchmarked mode.
 | Karyotype of each fish at each interval | `06_structural_haplotypes/structural_haplotype_genotypes.tsv` |
 | Which deletions and duplications tag an arrangement? | `06_structural_haplotypes/arrangement_tag_variants.tsv` |
 | Genotype of a shared parent at each interval | `07_barcode/shared_parent_barcode.tsv` |
-| Primer pairs | `10_pcr_markers/pcr_primers.tsv`, `pcr_primer_order_list.tsv` |
+| Which fish to cross? | `START_HERE.html`; every pair: `breeding/crossing_pairs.tsv` |
+| Primer pairs | `10_pcr_markers/pcr_primers.tsv`, `pcr_primer_order_list.tsv`; `marker_tier` = relaxed is a weaker marker |
+| Primer pairs on insertions | `10_pcr_markers/pcr_insertion_primers.tsv`; read `evidence` first (5.1) |
+| Markers that tell the pedigree components apart, with microsatellites | `breeding/component_markers.tsv` |
+| Can those markers place a fish they were not chosen on? | `breeding/component_marker_summary.tsv` |
+| Which fish to keep when not all can be kept? | `breeding/sampling_individuals_needed.tsv` |
+| Which inversion to genotype first? | `breeding/marker_priority.tsv` |
 | Every headline number with its definition | `statistics.tsv` |
 
 How to read a link: "nominated" is screening only. "Supported" = not excluded by Gate 1 and
@@ -111,6 +135,13 @@ junction row (`J_<family>`) assumes the same parent on every supported link of t
 [EXPERIMENTAL], breeder reuse; parentage not confirmed. The latent-parent labels of
 `05_network/latent_parents.tsv` carry the same label and note.
 The families of step 02 are [EXPERIMENTAL]: no independent pedigree check exists.
+
+### 5.1 Primers on insertions
+
+Two kinds of evidence. `genotypes`: the file has reference genotypes, the rule is that of the deletions. `detection
+only {no reference genotype in the file}`: the caller lists only the fish in which it saw the insertion (Manta merged
+over fish). A fish without a call may carry the insertion, so such a marker is a candidate: test it on a few fish of
+known type. The caller's quality filter can remove these insertions; give the unfiltered file and let the screen decide.
 
 ## 6. Using the results in association, QTL and breeding programs
 

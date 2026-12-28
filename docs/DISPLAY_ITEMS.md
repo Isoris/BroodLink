@@ -117,5 +117,4 @@ and 1,000. The biSNP R0 panel of `fig06` uses the R0 column of the relatedness t
 
 Diversity statistics (theta, pi, Tajima's D), runs of homozygosity, heterozygosity
 landscapes, population structure and admixture, the ideogram, gene families and functional
-annotation of intervals, leave-one-out and held-out validations of the links, PCR marker
-design. These belong to the original study, not to this pipeline.
+annotation of intervals, leave-one-out and held-out validations of the links. These belong to the original study, not to this pipeline.

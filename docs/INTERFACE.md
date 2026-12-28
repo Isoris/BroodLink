@@ -82,6 +82,16 @@ At least one of `--relatedness`, `--bisnp` / `--beagle`, `--gt`, `--snp_indel`, 
 | `--genes` | GFF3 or BED | gene table of the barcode intervals |
 | `--reference`, `--consensus-vcf`, `--pcr-picks`, `--primer-engine` | FASTA; SV VCF; TSV (`interval`, `variant_id`) | PCR-marker step only |
 
+Inputs of `broodlink plan` only:
+
+| Option | Format |
+|---|---|
+| `--bands` | TSV, first column the fish, one column per marker: `short`, `long`, `both`, a size in bp, or empty (missing) |
+| `--markers` | `pcr_primers.tsv` of a run, or a TSV with `marker`, `interval`, `short_band_on` (0 or 2: the type that gives the short band) |
+| `--karyotypes` | TSV, fish x inversion, 0 / 1 / 2 copies; anything else is missing |
+| `--kinship` | TSV `id1`, `id2`, `theta`, or a square matrix |
+| `--site-dosage` | TSV, site x fish, dosage 0 to 2 |
+
 ## 4. Outputs
 
 Every table is a TSV that starts with `#` header lines (version, configuration hash, seed,
@@ -101,7 +111,10 @@ analysis set, marker classes, relatedness source, callable span). Read them with
 | `07_barcode/` | `shared_parent_barcode.tsv`, `obligate_tag_variants.tsv`, `barcode_tag_evidence.tsv`, `barcode_interval_genes.tsv` | `parent`, `kind` (link / junction; junction rows are [EXPERIMENTAL]: breeder reuse; parentage not confirmed), `families`, `interval`, `p_00`, `p_01`, `p_11`, `call`, `posterior` |
 | `08_family_effect/`, `09_cross_marker_concordance/` | `family_effect_summary.tsv`, `cross_marker_concordance.tsv`, `kinship_grm.npz` + `kinship_grm_individuals.tsv` | |
 | `10_pcr_markers/` | `pcr_candidate_deletions.tsv`, `pcr_primers.tsv`, `pcr_markers_per_interval.tsv`, `pcr_primer_order_list.tsv` | `marker`, `interval`, `variant_id`, primers, product sizes |
-| `tables/` | `T01` to `T16` and one XLSX | the same tables, numbered |
+| `10_pcr_markers/` insertions | `pcr_candidate_insertions.tsv`, `pcr_insertion_primers.tsv` | `marker` (I01, ...), `evidence`, `assay` (flanking, presence), `detected_share_*`, product sizes with and without the insertion |
+| `breeding/` ([EXPERIMENTAL]) | `crossing_pairs.tsv`, `crossing_group_matrix.tsv`, `crossing_group_null.tsv`, `crossing_rule_cost.tsv`, `crossing_plans.tsv`, `crossing_plan_pairs.tsv`; `component_markers.tsv`, `component_assignment.tsv`, `component_marker_summary.tsv`; `component_diversity.tsv`; `sampling_schemes.tsv`, `sampling_individuals_needed.tsv`; `marker_priority.tsv`; `layers.tsv` | fish IDs, `interval`, component `CC<number>`; `layers.tsv` names every layer that did not run and the missing input |
+| run folder | `START_HERE.html` and its TSV files | one self-contained page |
+| `tables/` | `T01` to `T18` and one XLSX | the same tables, numbered |
 | `tracks/` | GFF3 and BED of the intervals and the tag variants | |
 
 ## 5. EXPORTS (**new**): folder `exports/`
