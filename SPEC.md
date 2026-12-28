@@ -59,6 +59,7 @@ hundred fish, many of them siblings, sequenced at low coverage), BroodLink
 | 09 Concordance | GRM of each marker class; AUC and recovery of within- against between-family pairs; bootstrap over families | 1,000 resamples |
 | 10 PCR markers | deletions inside an interval with a frequency difference >= 0.90 between the homokaryotype classes, heterokaryotypes at 0.30 to 0.70, length <= 1.8 kb; one flanking primer pair per interval (Primer3 settings of the original study, or a built-in routine). An interval without a pair is tried again at 0.80 (`marker_tier` relaxed) | `pcr.*` |
 | 10 Insertions | same rule for insertions of at least 20 bp when the file has reference genotypes. Without them: share of fish with a detection, difference >= 0.7 between the homokaryotype classes and above every one of 20 label shuffles; candidate only. Records within 20 bp and 10 % of length are one insertion | `pcr.insertions.*` |
+| Runs of homozygosity | read from `--roh`, not called. F_ROH = bases in tracts of at least 100 kb / length of the chromosomes (span), or callable bases in them / callable bases (needs `--mask`). `--mask-exclude` regions leave numerator and denominator; the length rule is applied to the tract as called. Classes 0.1 to 1 Mb and >= 1 Mb. A fish without a row in the file is NOT_ASSESSED. Interval share in ROH by genotype, against 200 random windows of the same length on the same chromosome (new in BroodLink) and the windows at the same distance from a chromosome end on the other chromosomes; no window overlaps an interval. Inside against outside: Wilcoxon signed-rank test, all fish and the unrelated subset | `roh.*` |
 | Breeding: crossing | every pair: kinship, share of intervals expected heterokaryotypic in the offspring (Mendel); plans = exact maximum-weight matching under the kinship rule, beside random plans; component contrast against labels permuted over whole families | `breeding.*` |
 | Breeding: component markers | per variant class: frequency difference between one pedigree component and the others; checked by assigning each family with markers chosen without it, beside permuted component labels | `breeding.*` |
 | Breeding: diversity | genotype entropy = inside + between components; HT - HO = (HT - HS) + (HS - HO); null: component labels permuted over whole families | `breeding.permutations` |
@@ -109,6 +110,7 @@ A label describes the method and its tests, not one run.
 | Step 06, karyotypes of supplied intervals | [TESTED] | simulated truth |
 | `broodlink crossing`, `broodlink plan`, folder `breeding/` | [EXPERIMENTAL] | known answers; crossing, diversity and sampling tables equal those of the original cohort; no cross was made to check an expectation |
 | Folder `heldout/` | [EXPERIMENTAL] | planted wrong fish, slots and links recovered, unlinked path unresolved; every value of the original cohort returned (families, paths, pseudo-chains, links). Conditional on the families and links found from relatedness; the classes of the link audit are not independent evidence for a link (`marker_classes.tsv`) |
+| Folder `roh/`, `--roh` | [EXPERIMENTAL] | known answers; tables of the original cohort returned. The runs come from another program and are not checked |
 | Step 10, insertion markers | [EXPERIMENTAL] | planted insertions recovered; no laboratory test |
 | Step 06, scan for intervals | [EXPERIMENTAL] | candidates, not validated |
 | Step 06, arrangement-tag screen | [EXPERIMENTAL] | no independent answer |
@@ -148,7 +150,7 @@ about 20,000 permutations ([docs/SWEEP.md](docs/SWEEP.md)).
 
 ## 8. Tests
 
-`pytest` (85 tests, the default suite): unit tests of every rule, runs of the simulated cohort in each
+`pytest` (110 tests, the default suite): unit tests of every rule, runs of the simulated cohort in each
 input mode against the simulated truth, and the exports. `pytest -m slow` (21 tests): the tests that
 need the full run of the example with every figure, among them the comparison with the stored
 example outputs. No test needs the catfish cohort.
@@ -158,7 +160,7 @@ example outputs. No test needs the catfish cohort.
 A correct pedigree inference and sex attribution (section 6).
 
 A tested likelihood estimator of k0 / k1 / k2 (one is in the code, not called by any step);
-runs of homozygosity (F_ROH); nucleotide
+calling runs of homozygosity (they are read with `--roh`); nucleotide
 diversity and differentiation inside and between arrangements; consequence classes of coding variants; static figures of
 the breeding tables (the page draws them); marker-priority flags for arrangement diversity and immune genes; an exact maximum
 unrelated set; reading BCF; PLINK binary output; search of primers in a second assembly within

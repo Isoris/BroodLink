@@ -142,7 +142,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (85 tests; the unit tests alone,
+Run the tests with `pip install pytest && pytest` (110 tests; the unit tests alone,
 `pytest tests/test_units.py`, take under a minute). The 21 tests that need the full example run with
 every figure are left out by default: `pytest -m slow`.
 
@@ -200,6 +200,8 @@ broodlink_out/
   figures/ (PNG 450 dpi + PDF, MANIFEST.tsv, LEDGER.tsv = every number printed in a panel and its source table)
   exports/ (PLINK .fam, covariates, kinship matrices, karyotype VCF, long feature table, frequencies per group)
   START_HERE.html (0.3.0.dev0: which fish to cross with which; opens in a browser, no internet needed)
+  heldout/ (0.3.0.dev0: families and links tested on markers that did not build them)
+  roh/ (0.3.0.dev0: F_ROH and intervals inside runs of homozygosity, with --roh)
   breeding/ (0.3.0.dev0: every pair, pairing plans, component markers with microsatellites, diversity, sampling, marker priority)
 ```
 

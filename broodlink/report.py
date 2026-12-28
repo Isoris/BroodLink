@@ -446,6 +446,8 @@ def write_all(run, figures=True):
     write_exports(run)
     from .heldout import write_heldout
     write_heldout(run)
+    from .roh import write_roh
+    write_roh(run)
     from .breeding import write_breeding
     write_breeding(run)
     write_tsv(maturity.table(), os.path.join(out, "maturity.tsv"), run.header("Maturity label of every step, part of a step and export file: [TESTED] = unit tests and a known-answer or control pass; [EXPERIMENTAL] = runs, not validated against an independent answer; [METHOD NOT YET CORRECT] = known or suspected wrong method. A label describes the method and its tests, not this run."))
@@ -459,6 +461,6 @@ def write_all(run, figures=True):
         fh.write(methods_text(run))
     from .config import dump_config
     dump_config(run.cfg, os.path.join(out, "config_used.yaml"))
-    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/, heldout/, breeding/)")
+    log(f"done: {out} (run_report.md, statistics.tsv, methods_text.md, tables/, figures/, tracks/, exports/, heldout/, roh/, breeding/)")
     page = os.path.join(out, "START_HERE.html")
     log(f"start with {page if os.path.exists(page) else os.path.join(out, 'run_report.md')}")

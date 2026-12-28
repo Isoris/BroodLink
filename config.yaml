@@ -303,6 +303,11 @@ heldout:
   min_chromosomes: 5                         # below these three a value is NOT_ASSESSED
   min_null: 5
   min_fish_outside: 10
+# folder roh/: F_ROH and the intervals inside runs of homozygosity (needs --roh and --genome)
+roh:
+  class_breaks_bp: [100000, 1000000]         # shortest tract counted, then the lower limits of the longer classes
+  control_windows: 200                       # windows of the interval length drawn on the same chromosome
+  permutations: 10000                        # random subsets of the size of the unrelated subset
 figures:
   dpi: 450
   individual_noun: individuals

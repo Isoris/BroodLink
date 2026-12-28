@@ -13,6 +13,8 @@ New (28 December 2026)
   primers, checked on families left out; diversity inside and between components; sampling schemes; marker priority.
 - Folder `heldout/`, written by every run (`broodlink heldout` rewrites it alone): families, two-edge paths and links tested on
   markers that did not build them, each beside its null (halves of two families, pseudo-chains, wrong edges).
+- `--roh` and the folder `roh/`: F_ROH per fish and chromosome on two denominators, length classes, share of each interval
+  inside runs of homozygosity against windows of the same length; F_ROH of both parents in the crossing tables.
 - PCR markers on insertions, also from callers that write no reference genotypes (candidates only).
 - Second try at a relaxed threshold for intervals without a deletion marker (`marker_tier`,
   `pcr.selection.relaxed_frequency_difference`; null switches it off). A run can therefore return more primer pairs

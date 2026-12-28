@@ -175,6 +175,12 @@ DEFAULTS = {
         "n_bootstrap": 4000,                       # resamples of the chromosomes
         "min_chromosomes": 5, "min_null": 5, "min_fish_outside": 10,                # new in BroodLink: below these a value is NOT_ASSESSED
     },
+    # folder roh/: F_ROH and the intervals inside runs of homozygosity (needs --roh and --genome)
+    "roh": {
+        "class_breaks_bp": [100000, 1000000],      # shortest tract counted, then the lower limits of the longer classes (original study)
+        "control_windows": 200,                    # new in BroodLink: windows of the interval length drawn on the same chromosome
+        "permutations": 10000,                     # random subsets of the size of the unrelated subset
+    },
     "figures": {
         "dpi": 450,                                # raster resolution of the PNG files
         "individual_noun": "individuals",          # word printed in figures for the individuals of the cohort (e.g. fish)
