@@ -62,6 +62,8 @@ def build_parser():
     add_inputs(sub.add_parser("export", help=f"rewrite only the folder exports/ (PLINK .fam, covariates, kinship, karyotype VCF, long feature table, frequencies per group) from the tables in --out. "
                                              f"{maturity.NOT_CORRECT}: the pedigree files (parent assignment, founders, junction handling) and the sex columns (sex attribution); "
                                              "the label of every file is in exports/EXPORT_MANIFEST.tsv", epilog=caution))
+    from . import crossing
+    crossing.add_parser(sub)
     sub.add_parser("maturity", help="print the maturity label of every step, part and export file as a table (component, kind, maturity, note)")
     sp = sub.add_parser("sweep", help="parameter sweeps with a discriminator for every setting (synthetic data by default)")
     sp.add_argument("--data", default="tests/data", help="folder made by tests/data/simulate_pedigree.py")
@@ -90,6 +92,9 @@ def main(argv=None):
     a = build_parser().parse_args(argv)
     if a.cmd == "maturity":
         sys.stdout.write(maturity.table().to_csv(sep="\t", index=False, lineterminator="\n")); return 0
+    if a.cmd == "crossing":
+        from .crossing import run as run_crossing
+        run_crossing(a); return 0
     from .io import set_verbosity
     # sweeps and the benchmark run the pipeline many times: keep their output to one line per run
     set_verbosity(1 if getattr(a, "quiet", False) or a.cmd in ("sweep", "benchmark") else 2)

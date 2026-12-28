@@ -61,6 +61,7 @@ PARTS = {
     "exports.records": (EXPERIMENTAL, "columns tag, sire, dam, father, mother of --samples are copied into covariates.tsv as record_<column>; they are carried, not used by any step and not checked"),
     "barcode.tag_evidence": (EXPERIMENTAL, "differs in part from the original because the original tag catalogue could not be rebuilt"),
     "relatedness.ml": (EXPERIMENTAL, "likelihood estimator of k0 / k1 / k2: in the code, not called by any step, not tested"),
+    "crossing": (EXPERIMENTAL, "Mendelian expectations against known answers and parity with the tables of the original cohort; no cross was made to check an expectation"),
     "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),
     "exports.sex": (NOT_CORRECT, SEX_NOTE),
 }
