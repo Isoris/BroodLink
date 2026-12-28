@@ -187,6 +187,26 @@ DEFAULTS = {
         "link_max_missing": 0.30, "link_genotype_error": 0.02,   # fish left out of a chromosome; fit of the offspring genotypes to a cross
         "link_null_pairs": 40, "link_min_coherent_share": 0.5,   # a family below this share of the median count of fitting deletions is not scored
     },
+    # folder heldout/: families and links tested on markers that did not build them (rules and numbers of draws of the original study)
+    "heldout": {
+        "run": True,                               # false: do not write the folder
+        "min_called": 20,                          # fish in families with a genotype, per marker (allele-frequency limits and genotype error: section audit)
+        "max_markers_per_class": 50000,            # new in BroodLink: seeded sample above it
+        "split_min_family_size": 4, "split_exhaustive_max_n": 8, "n_splits": 300,   # every split up to this family size, random splits above it
+        "n_split_controls": 60, "loo_min_family_size": 3, "n_loo_controls": 20,     # control draws per family
+        "chain_min_center": 6, "chain_min_end": 4, "n_pseudo_chains": 240,          # pseudo-chains of unlinked families
+        "max_paths": 10,                           # new in BroodLink: two-edge paths tested
+        "edge_status": ["supported", "Gate-1 only", "provisional"], "edge_min_family_size": 3,   # links of the leave-one-edge-out table (link_status is a column)
+        "wrong_edge_size_difference": 1, "n_wrong_edges": 30,                       # per end of the link
+        "n_bootstrap": 4000,                       # resamples of the chromosomes
+        "min_chromosomes": 5, "min_null": 5, "min_fish_outside": 10,                # new in BroodLink: below these a value is NOT_ASSESSED
+    },
+    # folder roh/: F_ROH and the intervals inside runs of homozygosity (needs --roh and --genome)
+    "roh": {
+        "class_breaks_bp": [100000, 1000000],      # shortest tract counted, then the lower limits of the longer classes (original study)
+        "control_windows": 200,                    # new in BroodLink: windows of the interval length drawn on the same chromosome
+        "permutations": 10000,                     # random subsets of the size of the unrelated subset
+    },
     "figures": {
         "dpi": 450,                                # raster resolution of the PNG files
         "individual_noun": "individuals",          # word printed in figures for the individuals of the cohort (e.g. fish)

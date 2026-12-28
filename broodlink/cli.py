@@ -38,6 +38,8 @@ def add_inputs(p):
     g.add_argument("--primer-engine", choices=["primer3", "builtin"], help="primer design engine (default: config pcr.engine = primer3, the original procedure; falls back to builtin when primer3-py is not installed)")
     g.add_argument("--focal", metavar="TSV", help="structural-haplotype intervals whose heterokaryotypes are to be avoided in crosses (column interval); optional, folder breeding/ only")
     g.add_argument("--centromeres", metavar="BED", help="candidate centromeres (chrom, start, end): intervals that overlap one are the focal intervals when --focal is not given; optional, folder breeding/ only")
+    g.add_argument("--roh", metavar="FILE", help="runs of homozygosity called by another program: TSV with a header (fish, chrom, start, end) or BED with the fish ID in column 4; optional, needs --genome; folder roh/ and the F_ROH columns of breeding/")
+    g.add_argument("--roh-one-based", action="store_true", help="the coordinates of --roh are 1-based inclusive (for example PLINK .hom); default 0-based, end exclusive")
     o = p.add_argument_group("run")
     o.add_argument("--auto-exclude", action="store_true", help="remove low-coverage samples and one sample of each pair with identical genotypes (default: flag only)")
     o.add_argument("--out", default="broodlink_out", metavar="DIR")
@@ -66,6 +68,8 @@ def build_parser():
                                              "the label of every file is in exports/EXPORT_MANIFEST.tsv", epilog=caution))
     add_inputs(sub.add_parser("arrangements", help=f"{maturity.EXPERIMENTAL} rewrite only the folder arrangements/ (diversity, divergence, frequency classes, sub-clusters, sample columns) from the tables in --out"))
     add_inputs(sub.add_parser("variants", help=f"{maturity.EXPERIMENTAL} rewrite only the folder structural_variants/ (catalogue, linkage by distance, deletions shared per link) from the tables in --out"))
+    add_inputs(sub.add_parser("heldout", help=f"{maturity.EXPERIMENTAL} rewrite only the folder heldout/ (families, slots and links tested on held-out markers) from the tables in --out"))
+    add_inputs(sub.add_parser("roh", help=f"{maturity.EXPERIMENTAL} rewrite only the folder roh/ (F_ROH and intervals inside runs of homozygosity; needs --roh and --genome) from the tables in --out"))
     from . import crossing, plan
     crossing.add_parser(sub)
     plan.add_parser(sub, add_inputs)
@@ -141,10 +145,17 @@ def main(argv=None):
         from .structural import write_structural
         (write_arrangements if a.cmd == "arrangements" else write_structural)(run)
         return 0
+    elif a.cmd in ("heldout", "roh"):
+        run.execute(compute=[])
+        from . import heldout, roh
+        (heldout.write_heldout if a.cmd == "heldout" else roh.write_roh)(run)
+        return 0
     elif a.cmd == "export":
         run.execute(compute=[])
         from .exports import write_exports
         made = write_exports(run)
+        from .roh import write_roh
+        write_roh(run)
         from .breeding import write_breeding
         write_breeding(run)
         from .io import log

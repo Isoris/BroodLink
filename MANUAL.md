@@ -75,7 +75,7 @@ What runs with which inputs:
 | Command | What it does |
 |---|---|
 | `broodlink plan` | which fish to cross with which, as one page; from a VCF, known markers, PCR bands or karyotypes [EXPERIMENTAL] |
-| `broodlink run` | every step, then tables, figures, tracks, reports, exports, `breeding/` and `START_HERE.html` |
+| `broodlink run` | every step, then tables, figures, tracks, reports, exports, `arrangements/`, `structural_variants/`, `heldout/`, `roh/`, `breeding/` and `START_HERE.html` |
 | `broodlink crossing` | the crossing tables alone, from a karyotype table and a kinship table [EXPERIMENTAL] |
 | `broodlink qc`, `relatedness`, `families`, `nominate`, `audit`, `network`, `haplotypes`, `barcode`, `family-effect`, `concordance`, `pcr-markers` | one step again; earlier steps are read from `--out`, later steps are not re-run |
 | `broodlink report` | tables, figures, tracks, reports and exports again from the tables in `--out` |
@@ -117,6 +117,11 @@ capability table that says for each step whether it ran in a benchmarked mode.
 | Karyotype of each fish at each interval | `06_structural_haplotypes/structural_haplotype_genotypes.tsv` |
 | Which deletions and duplications tag an arrangement? | `06_structural_haplotypes/arrangement_tag_variants.tsv` |
 | Genotype of a shared parent at each interval | `07_barcode/shared_parent_barcode.tsv` |
+| Does each fish fit its family, and does a link hold, on markers that did not build them? | `heldout/fish_leave_one_out.tsv`, `heldout/leave_one_edge_out.tsv` |
+| How inbred is each fish (with `--roh`)? | `roh/froh_per_fish.tsv` |
+| How different are the two arrangements of an inversion, and is that more than any window of the genome shows? | `arrangements/diversity.tsv`, `arrangements/control_windows.tsv` |
+| Does an inversion follow sex, batch or another column of my sample sheet? | `arrangements/sample_columns.tsv` |
+| How many structural variants does each fish carry? | `structural_variants/per_fish.tsv` |
 | Which fish to cross? | `START_HERE.html`; every pair: `breeding/crossing_pairs.tsv` |
 | Primer pairs | `10_pcr_markers/pcr_primers.tsv`, `pcr_primer_order_list.tsv`; `marker_tier` = relaxed is a weaker marker |
 | Primer pairs on insertions | `10_pcr_markers/pcr_insertion_primers.tsv`; read `evidence` first (5.1) |
@@ -232,7 +237,7 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # default suite, 96 tests
+pip install pytest && pytest                 # default suite, 136 tests
 pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
 pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute

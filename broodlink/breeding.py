@@ -277,6 +277,13 @@ def write_breeding(run):
                 "CROSSING_RULE_COST": "What each pairing rule keeps: pairs, individuals, families, components, status number, arrangement diversity.",
                 "CROSSING_PLANS": "Pairing plans, one partner per individual (exact matching), beside random pairings under the same rule. Planning aid; sex not used.",
                 "CROSSING_PLAN_PAIRS": "The pairs of every plan."}
+        froh = getattr(run, "froh", None)
+        for k in ("CROSSING_PAIRS", "CROSSING_PLAN_PAIRS") if froh else ():
+            for n in "12":
+                if f"id{n}" in T[k]:
+                    T[k][f"F_ROH_{n}"] = T[k][f"id{n}"].map(froh)
+        if froh:                                                 # without --roh: roh/layers.tsv says NOT_RUN
+            layers.append(("F_ROH of the parents", "RUN", "columns F_ROH_1, F_ROH_2 (span estimator)"))
         for k, t in T.items():
             put(t, k.lower() + ".tsv", text[k], "crossing")
         layers.append(("crossing", "RUN", "; ".join(notes)))
