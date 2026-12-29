@@ -92,7 +92,7 @@ def sample_checks(sets, R, PS, samples_meta, all_samples, cfg):
                           "rule": f"theta >= {q['identical_theta']}"})
     dense = [m for m in sets if m.klass != "HAPLOTYPE" and m.D is None]
     if dense:                                                    # hard genotypes only: likelihood calls are not comparable at low coverage
-        ms = max(dense, key=lambda m: m.n)
+        ms = min(dense, key=lambda m: (-m.n, str(m.name)))
         conc, both = _concordance(ms)
         iu, ju = np.triu_indices(len(ms.samples), 1)
         hit = (conc[iu, ju] >= q["identical_concordance"]) & (both[iu, ju] >= 100)

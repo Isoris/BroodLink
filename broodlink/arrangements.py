@@ -512,7 +512,7 @@ def write_arrangements(run):
         snps = [m for m in run.sets if m.klass == "SNP" and m.n] or [m for m in run.sets if m.klass == "SNP_INDEL" and m.n]
         S = run.t["haplotypes"].get("summary")
         if snps and co:
-            ms = max(snps, key=lambda m: (m.flag == "bisnp", m.n))
+            ms = min(snps, key=lambda m: (m.flag != "bisnp", -m.n, str(m.name)))
             whole = not ((ms.flag == "bisnp" or "beagle" in str(ms.source).lower()) and ms.D is not None and run.cfg["genotypes"]["bisnp_step"] > 1) and not any(f[0] == "marker cap" for f in ms.filters)
             sizes = {ch: max(int(run.genome.get(ch, 0)), int(ms.pos[ms.chrom == ch].max())) for ch in pd.unique(ms.chrom)}
             g = {n: np.where(np.isnan(K[:, k]), -1, K[:, k]).astype(int) for k, n in enumerate(names)}
@@ -531,7 +531,7 @@ def write_arrangements(run):
         I = run.t["haplotypes"].get("per_individual")
         if S is not None and len(S) and I is not None and len(I) and "pc1" in I:
             dl = [m for m in run.sets if m.klass == "DEL"]
-            A, B, C = subcluster_tables(I, S[S.tier != "not genotyped"], max(dl, key=lambda m: m.n) if dl else None, run.cfg, run.seed)
+            A, B, C = subcluster_tables(I, S[S.tier != "not genotyped"], min(dl, key=lambda m: (-m.n, str(m.name))) if dl else None, run.cfg, run.seed)
             put(A, "subcluster_merge_sweep", "Sub-clusters per homokaryotype class when clusters closer than x within-cluster SD are merged. The number depends on x: report it with x.", "arrangements.subclusters")
             put(B, "subcluster_combinations", "Pairs of a class-0 and a class-2 sub-cluster found in heterokaryotypes (deletion dosages, closest pair); realised: at least 3 fish and 10 %.", "arrangements.subclusters")
             put(C, "subcluster_combination_per_fish", "The closest pair of every heterokaryotype, with the error of the best and second-best pair.", "arrangements.subclusters")

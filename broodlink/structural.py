@@ -282,7 +282,7 @@ def write_structural(run):
             layers.append(("caller agreement", "NOT_RUN", "no second caller (--compare-vcf)"))
         full = [m for m in sets if m.klass == "DEL" and has_reference_genotypes(m)]
         if full and mem:
-            big = max(full, key=lambda m: m.n)
+            big = min(full, key=lambda m: (-m.n, str(m.name)))
             P, V, Z = X.cross_misfit(big, mem, c, run.cfg["audit"]["min_family_size"])
             put(P, "cross_misfit_per_family", "Deletions whose offspring genotypes fit no parental cross (exact P < 0.05 at the set genotype error; about 5 % or less are expected by chance).", "structural.checks")
             put(V, "cross_misfit_in_several_families", "Deletions that misfit in at least two families: likely wrong genotypes, not good markers.", "structural.checks")
@@ -301,10 +301,10 @@ def write_structural(run):
             links = list(zip(N[a].astype(str), N[b].astype(str), N[st].astype(str) if st in N else [""] * len(N)))
             E = run.t.get("audit", {}).get("edges")
             E = E if E is not None and "LLR_one" in E and pd.to_numeric(E.LLR_one, errors="coerce").notna().any() else None
-            L, H = shared_per_link(max(dl, key=lambda m: m.n), mem, links, E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"])
+            L, H = shared_per_link(min(dl, key=lambda m: (-m.n, str(m.name))), mem, links, E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"])
             put(L, "shared_deletions_per_link", "Deletions whose genotypes fit a cross in both families of a link, by allele frequency, beside pairs of families without a link. Not evidence of its own: the links were found in the same fish.", "structural.shared_per_link")
             put(H, "shared_deletions_per_link_and_chromosome", f"The same per chromosome, allele frequency at most {c['link_af_drawn']:g}.", "structural.shared_per_link")
-            put(X.sharing_settings(max(dl, key=lambda m: m.n), mem, [x for x in links if x[2] != "rejected"], E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"]), "sharing_settings",
+            put(X.sharing_settings(min(dl, key=lambda m: (-m.n, str(m.name))), mem, [x for x in links if x[2] != "rejected"], E, c, {frozenset(x[:2]) for x in links}, run.cfg["audit"]["min_family_size"]), "sharing_settings",
                 "Link x chromosome cells whose sharing of deletions is above unlinked pairs, under every combination of settings.", "structural.checks")
             layers.append(("deletions shared per link", "RUN", ""))
     write_tsv(pd.DataFrame(layers, columns=["layer", "state", "note"]), os.path.join(d, "layers.tsv"), run.header("Layers of this folder; a layer that did not run names the missing input."))

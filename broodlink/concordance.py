@@ -77,7 +77,7 @@ def marker_sets(sets, hap, intervals, cfg):
         used[k] = used.get(k, 0) + 1
         return k if used[k] == 1 else f"{k}_{used[k]}"
     snps = [m for m in sets if m.klass == "SNP"]
-    main = max(snps, key=lambda m: (m.flag == "bisnp", m.n)) if snps else None
+    main = min(snps, key=lambda m: (m.flag != "bisnp", -m.n, str(m.name))) if snps else None
     for m in sets:
         out.append((key(m.klass), m))
         if m is main:

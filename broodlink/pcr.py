@@ -563,7 +563,7 @@ def run_step(run):
         return {}, summ, ("no", "", "skipped", "no structural-haplotype genotypes (step 06 produced none: give --inversions or --haplotypes, or let the scan find intervals)")
     if not dls:
         return {}, summ, ("no", "", "skipped", "no deletion genotypes (give a deletion VCF or matrix with --gt)")
-    dels = max(dls, key=lambda m: m.n)
+    dels = min(dls, key=lambda m: (-m.n, str(m.name)))
     cons = dict(dels.cons or {})
     extra_cons = getattr(run, "consensus_extra", None) or {}
     for k, v in extra_cons.items():

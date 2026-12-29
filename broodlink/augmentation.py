@@ -185,7 +185,7 @@ def augment(B, T, sv_sets, members, junctions, cfg, seed, coords=None):
         ss = [m for m in sv_sets if m.klass == kl]
         if not ss:
             continue
-        ms = max(ss, key=lambda m: m.n)
+        ms = min(ss, key=lambda m: (-m.n, str(m.name)))
         ft = _family_tables(ms, members, c)
         if ft is None:
             continue
@@ -302,7 +302,7 @@ def add_to_run(run, B, members, junctions):
         out["augmentation"] = {"ran": False, "why": f"{type(exc).__name__}: {exc}"}
     try:
         dls = [m for m in run.sets if m.klass == "DEL"]
-        RC, s = recurrence.run(max(dls, key=lambda m: m.n) if dls else None, members, junctions, run.cfg, run.seed)
+        RC, s = recurrence.run(min(dls, key=lambda m: (-m.n, str(m.name))) if dls else None, members, junctions, run.cfg, run.seed)
         out["recurrence"] = s
         if len(RC):
             run.put("barcode", "recurrence", RC, "junction_recurrence.tsv", "Per junction family (its first two supported links): does one parental pair of the junction family recur in both partner families? Slot scores from rare deletions clustered by co-transmission inside the junction family, the statistic, and a null of pseudo-chains built from families not linked to the junction (mean, maximum, number, empirical P). A candidate, not a proof.")

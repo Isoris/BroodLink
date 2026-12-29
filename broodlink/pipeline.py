@@ -319,7 +319,7 @@ class Run:
                 self.audit_note = "no genotype input: links are nominated, not audited"
         else:
             self.rel_mode = "grm"
-            self.primary = bis[0] if bis else max(geno, key=lambda m: m.n)
+            self.primary = bis[0] if bis else min(geno, key=lambda m: (-m.n, str(m.name)))
             self.rel_source = f"genomic relationship matrix (VanRaden, kinship = GRM / 2) from {self.primary.name}; no k2 can be estimated"
             if bis:
                 self.note("--bisnp given without --relatedness and no NGSrelate binary was run (install ngsRelate-fast or NGSrelate, or give --ngsrelate PATH, "
@@ -601,8 +601,8 @@ class Run:
         Gk = nx.Graph(); Gk.add_edges_from(zip(kept.unit_a.astype(str), kept.unit_b.astype(str)))
         comp_of = {f: i + 1 for i, c in enumerate(sorted(nx.connected_components(Gk), key=lambda c: sorted(c))) for f in c}
         snps = [m for m in self.sets if m.klass == "SNP"]; dls = [m for m in self.sets if m.klass == "DEL"]
-        OP, OS, oinfo = opposite.opposite_homozygotes(self.t["relatedness"]["pairs"], fam_of, kept, comp_of, max(snps, key=lambda m: (m.flag == "bisnp", m.n)) if snps else None,
-                                                      max(dls, key=lambda m: m.n) if dls else None, self.cfg)
+        OP, OS, oinfo = opposite.opposite_homozygotes(self.t["relatedness"]["pairs"], fam_of, kept, comp_of, min(snps, key=lambda m: (m.flag != "bisnp", -m.n, str(m.name))) if snps else None,
+                                                      min(dls, key=lambda m: (-m.n, str(m.name))) if dls else None, self.cfg)
         if len(OS):
             self.put("network", "opposite_pairs", OP, "opposite_homozygotes_pairs.tsv", "Every pair of individuals (no identifiers): kinship, relationship class for the biSNP R0 comparison and for the deletion comparison, R0, opposite-homozygote rate of the deletions and the number of deletions genotyped in both.")
             self.put("network", "opposite_summary", OS, "opposite_homozygotes_by_class.tsv", "Median R0 of the biSNPs and median opposite-homozygote rate of the deletions per relationship class, and the ratio to the reference class (unrelated pairs / pairs without a link).")
@@ -611,7 +611,7 @@ class Run:
             # deletion genotypes along linked families: eligible deletions per chain / link, sharing per chromosome
             from . import deletion_paths
             _u2, _f2, mem = self.units()
-            DT, s["deletion_paths"] = deletion_paths.run(max(dls, key=lambda m: m.n), mem, list(sizes), sizes, E, net["edges"], s["junction_families"], self.cfg,
+            DT, s["deletion_paths"] = deletion_paths.run(min(dls, key=lambda m: (-m.n, str(m.name))), mem, list(sizes), sizes, E, net["edges"], s["junction_families"], self.cfg,
                                                          max_chains=int(self.cfg["figures"].get("max_chain_figures", 4)))
             self.put("network", "deletion_blocks", DT["blocks"], "deletion_path_blocks.tsv", "Deletion genotypes along linked families, one row per block and family. A block is a chain (a family on two or more links with its partners) or the two families of one kept link, on one chromosome (the chromosome with the most deletions). n_eligible = deletions that fit a Mendelian cross in every family of the block (best parental pair with genotype error, simulated P not below the threshold, call rate among the well-called individuals, allele frequency among the individuals assigned to a family, thinned); n_drawn = their even subsample; n_low_call = individuals with too many missing genotypes on the chromosome (not used for the fit); expected cross among the siblings at the drawn deletions (all alike, split 1:1, split 1:2:1).")
             self.put("network", "deletion_block_links", DT["links"], "deletion_path_links.tsv", "Per block and link: deletions homozygous for the deletion allele (1/1) in at least one individual of both families, among the drawn and among the eligible deletions.")
@@ -626,9 +626,9 @@ class Run:
     def step_haplotypes(self):
         t0 = time.time(); cfg = self.cfg; c = cfg["inversions"]
         snps = [m for m in self.sets if m.klass == "SNP"] or [m for m in self.sets if m.klass == "SNP_INDEL"]
-        snp = max(snps, key=lambda m: (m.flag == "bisnp", m.n)) if snps else None
+        snp = min(snps, key=lambda m: (m.flag != "bisnp", -m.n, str(m.name))) if snps else None
         dls = [m for m in self.sets if m.klass == "DEL"]
-        dels = max(dls, key=lambda m: m.n) if dls else None
+        dels = min(dls, key=lambda m: (-m.n, str(m.name))) if dls else None
         _u, fam_of, _m = self.units()
         unrel = self.t["relatedness"]["unrelated"].individual.astype(str).tolist()
         A = self.analysis
@@ -854,7 +854,7 @@ class Run:
         # frequency-matched SNPs as the reference level of every non-SNP class (when SNPs are given)
         snps = [m for m in self.sets if m.klass == "SNP"]
         if snps and parts:
-            snp = max(snps, key=lambda m: (m.flag == "bisnp", m.n))
+            snp = min(snps, key=lambda m: (m.flag != "bisnp", -m.n, str(m.name)))
             targets = {}
             for d in parts:
                 k = str(d.marker_class.iloc[0])
