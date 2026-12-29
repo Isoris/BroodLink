@@ -393,19 +393,37 @@ class Run:
         self.put("qc", "identical", ID, "qc_pairs_identical_genotypes.tsv", "Pairs of samples with identical genotypes (not dropped automatically).")
         self.put("qc", "effects", EF, "qc_group_effects.tsv", "Sex / batch / group effects on call rate and heterozygosity (Kruskal-Wallis).")
         self.put("qc", "analysis_set", pd.DataFrame({"individual": self.analysis}), "analysis_set.tsv", "The individuals every later step works on.")
+        screened = self._screen_small_variants()
         dm = {}
         if self.depth is not None and len(self.depth):
             d = self.depth[self.depth.id.isin(self.analysis)]
             dm = {"median_depth_over_mask": float(d.depth_mask.median()), "median_depth_over_assembly": float(d.depth_assembly.median())}
         summ = {"n_samples_input": len(self.all_samples), "n_analysis_set": len(self.analysis), "n_removed": len(removed), "removed": removed,
                 "n_flagged_kept": self.n_flagged, "flags_by_reason": X.groupby("reason")["sample"].nunique().to_dict(),
-                "n_pairs_identical_genotypes": int(len(ID)), "callable_span_bp": self.mask.span(), "assembly_bp": self.mask.assembly(), **dm,
+                "n_pairs_identical_genotypes": int(len(ID)), "callable_span_bp": self.mask.span(), "assembly_bp": self.mask.assembly(), **dm, **screened,
                 "rules": {"low coverage": f"call rate below {cfg['qc']['low_coverage_factor']} x cohort median, per input",
                           "pairs of samples with identical genotypes": f"theta >= {cfg['qc']['identical_theta']} or genotype concordance >= {cfg['qc']['identical_concordance']} (hard genotypes)",
                           "possible contamination": f"median relatedness or heterozygosity above cohort median + {cfg['qc']['contamination_mad']} MAD (new in BroodLink)",
                           "removal": "only samples confirmed in the config (samples.exclude_confirmed) or, with --auto-exclude, low-coverage samples and one sample of each identical pair"}}
         self.status("qc", "yes", "all inputs", "reimplemented from Methods", "always runs")
         self.finish("qc", summ, t0)
+
+    def _screen_small_variants(self):
+        """false calls per fish in the --snp_indel VCF: two tables, nothing removed; an input the screen cannot read is a note, not a stop"""
+        from . import variant_screen
+        files = [f for f in expand([self.a.snp_indel]) if sniff(f) == "vcf"] if getattr(self.a, "snp_indel", None) else []
+        if not files:
+            return {}
+        try:
+            D, M, s = variant_screen.run(files)
+        except variant_screen.K.ScreenError as ex:
+            self.note(f"--snp_indel: false calls per fish not assessed: {ex}")
+            return {"small_variant_screen": {"state": "not_assessed", "why": str(ex)}}
+        self.put("qc", "variant_screen", D, "qc_variant_screen.tsv", "False small-variant calls per fish: variants only this fish carries against those it shares, by substitution type and effect. " + s["rule"] + ". Flags only, for small-variant calls only.")
+        self.put("qc", "variant_minimum", M, "qc_variant_minimum_carriers.tsv", "All small variants again for every smallest number of carriers (1 = nothing left out).")
+        if s["n_flagged"]:
+            self.note(f"--snp_indel: {s['n_flagged']} of {len(D)} fish hold many false calls among the variants that only one fish carries (00_qc/qc_variant_screen.tsv); nothing was removed; read results on rare variants with and without them")
+        return {"small_variant_screen": s}
 
     def _rebind_plan(self):
         """After samples were subset the MarkerSet objects are new: re-point primary / audit plan by name."""

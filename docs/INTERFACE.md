@@ -103,7 +103,7 @@ analysis set, marker classes, relatedness source, callable span). Read them with
 
 | Folder | Main tables | Key columns |
 |---|---|---|
-| `00_qc/` | `analysis_set.tsv`, `qc_per_sample.tsv`, `qc_exclusion_table.tsv` | `individual` / `sample` = fish ID |
+| `00_qc/` | `analysis_set.tsv`, `qc_per_sample.tsv`, `qc_exclusion_table.tsv`, `qc_variant_screen.tsv` (with `--snp_indel`: `flag`, `type_in_excess`, `false_share_least`; small-variant calls only) | `individual` / `sample` = fish ID |
 | `01_relatedness/` | `relatedness_pairs.tsv`, `unrelated_subset.tsv` | `id1`, `id2` (fish IDs, `id1 < id2` as text), `theta`, `k0`, `k1`, `k2`, `class` |
 | `02_families/` | `family_membership.tsv`, `families.tsv` | `individual`, `unit`, `family`, `membership`, `family_size`; `family`, `n`, `closure`, `status` |
 | `03_nomination/` | `unit_pair_nomination.tsv` | `unit_a`, `unit_b`, `fraction`, `p_perm`, `q_value`, `nominated` |

@@ -54,6 +54,7 @@ STEPS = {
 
 # parts of a step that carry another label than the step
 PARTS = {
+    "qc.variant_screen": (EXPERIMENTAL, "planted false calls of one type are found and clean fish are not flagged; false calls with the types of true variants are not seen; no resequenced fish"),
     "haplotypes.scan": (EXPERIMENTAL, "intervals found by the scan are candidates, detected automatically, not validated"),
     "haplotypes.tag_variants": (EXPERIMENTAL, "the rule is unchanged since version 0.1.0 and the published counts come from it; no test against an independent answer"),
     "barcode.junction": (EXPERIMENTAL, JUNCTION_NOTE),
@@ -103,7 +104,7 @@ EXPORTS = {
 
 
 # tables of the steps that carry a part with its own label: (step, table key) -> part
-TABLES = {("barcode", "barcode"): "barcode.junction", ("network", "latent_parents"): "network.latent_parents"}
+TABLES = {("qc", "variant_screen"): "qc.variant_screen", ("barcode", "barcode"): "barcode.junction", ("network", "latent_parents"): "network.latent_parents"}
 
 
 def of_table(step, key):

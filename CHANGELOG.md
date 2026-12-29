@@ -17,6 +17,9 @@ New (28 December 2026)
 - Folder `structural_variants/` (`broodlink variants`): catalogue, size classes, sequence per fish, linkage by distance, rare
   deletions shared by the two families of a link; blocks of linked calls; genotypes that fit no cross; concordance of full sibs;
   settings of the sharing score; fish lost at each limit of missing genotypes.
+- `00_qc/qc_variant_screen.tsv` and `qc_variant_minimum_carriers.tsv`, for a `--snp_indel` VCF: false calls per fish, from the
+  variants that only one fish carries against those it shares (six substitution types, effect when the VCF has one). Flags only,
+  for small-variant calls only; every total is printed with and without rare variants.
 - `--compare-vcf`: agreement of a second structural-variant caller with the first, by size and per fish.
 - Figures 19 to 24: arrangements, sub-clusters, map of structural variants, shared deletions, structural variants.
 - One VCF per chromosome can be given: the files are joined into one marker set.
