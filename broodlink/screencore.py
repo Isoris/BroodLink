@@ -21,13 +21,19 @@ class ScreenError(ValueError):
     """an input that breaks a rule of the screen"""
 
 
-def substitution(ref, alt):
-    """index in TYPES, or OTHER; shared bases at the ends of a longer record are taken off first"""
-    r, a = ref.upper(), alt.upper()
+def trim(ref, alt):
+    """(bases taken off in front, ref, alt) in upper case, without the bases that both share at the ends of a longer record"""
+    r, a, n = ref.upper(), alt.upper(), 0
     while len(r) > 1 and len(a) > 1 and r[-1] == a[-1]:
         r, a = r[:-1], a[:-1]
     while len(r) > 1 and len(a) > 1 and r[0] == a[0]:
-        r, a = r[1:], a[1:]
+        r, a, n = r[1:], a[1:], n + 1
+    return n, r, a
+
+
+def substitution(ref, alt):
+    """index in TYPES, or OTHER; shared bases at the ends of a longer record are taken off first"""
+    _, r, a = trim(ref, alt)
     if len(r) != 1 or len(a) != 1 or r not in COMP or a not in COMP or r == a:
         return OTHER
     if r in "AG":
@@ -45,9 +51,19 @@ class Tally:
         self.S = np.zeros((self.n, self.K + 1, 7, 3), np.int64)
         self.V = np.zeros((self.n + 1, 7, 3), np.int64)
         self.called = np.zeros(self.n, np.int64)
+        self.private_incomplete = np.zeros(self.n, np.int64)
         self.n_alleles = self.n_no_carrier = self.n_incomplete = 0
+        self.not_pass = self.symbolic = self.unreadable = self.n_effects = 0
         self.keys = array("q")
         self.types = {}
+
+    def key(self, contig, pos, ref, alt, where=""):
+        """one spelling of an allele: trimmed, upper case, position moved with the bases taken off"""
+        try:
+            n, r, a = trim(ref, alt)
+            return contig, int(pos) + n, r, a
+        except ValueError:
+            raise ScreenError("%s: position %r on %s is not a number" % (where, pos, contig))
 
     def type_of(self, ref, alt):
         k = (ref, alt)
@@ -64,7 +80,9 @@ class Tally:
         k = carrier.sum(1)
         self.n_alleles += len(k)
         self.n_no_carrier += int((k == 0).sum())
-        self.n_incomplete += int(((k > 0) & ~called.all(1)).sum())
+        gap = ~called.all(1)
+        self.n_incomplete += int(((k > 0) & gap).sum())
+        self.private_incomplete += carrier[(k == 1) & gap].sum(0)
         self.called += called.sum(0)
         np.add.at(self.V, (k, t, e), 1)
         r, s = np.nonzero(carrier)
@@ -98,13 +116,55 @@ def _flush(tally, buf):
 
 
 def _open(path):
-    return gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
+    """text or gz (known by its first bytes, so .bgz too); a byte that is not UTF-8 in a name or description does not stop the reading"""
+    with open(path, "rb") as fh:
+        packed = fh.read(2) == b"\x1f\x8b"
+    return gzip.open(path, "rt", encoding="utf-8", errors="replace") if packed else open(path, encoding="utf-8", errors="replace")
 
 
 def effect_class(terms, altering, synonymous):
     """0 altering, 1 synonymous, 2 other; altering wins when one variant has both"""
-    t = set(x.strip() for x in re.split(r"[,&|]", terms))
+    t = set(x.strip() for x in re.split(r"[,&]", terms))
     return 0 if t & altering else 1 if t & synonymous else 2
+
+
+class Effects:
+    """terms of one alternative allele from an INFO field: only the consequence part of each entry, only entries of that allele. The place of the
+    parts comes from the header ('... Allele|Consequence|...'); without it an entry starts with the allele (ANN, CSQ) or the consequence (BCSQ)."""
+
+    def __init__(self, key, header_line=""):
+        self.key, self.term, self.allele, self.dna = key, None, None, None
+        part = [x.strip(" '\"[]>()*").lower() for x in header_line.split("|")] if "|" in header_line else []
+        part = [x.split()[-1].strip(" '\"[]>()*") if x else x for x in part]
+        for i, x in enumerate(part):
+            if self.term is None and x in ("consequence", "annotation", "effect"):
+                self.term = i
+            if self.allele is None and x == "allele":
+                self.allele = i
+            if x == "dna_change":
+                self.dna = i
+        if self.term is None:
+            self.term, self.allele, self.dna = (0, None, 6) if key == "BCSQ" else (1, 0, None)
+
+    def terms(self, info, ref, alts, n):
+        """text of the terms of alternative allele n (from 0), '' when the field does not say which allele an entry belongs to, None without the field"""
+        v = [p[len(self.key) + 1:] for p in info.split(";") if p.startswith(self.key + "=")]
+        if not v:
+            return None
+        e = v[0].split(",")
+        if "|" not in v[0]:                                                             # terms only
+            return v[0] if len(alts) == 1 else e[n] if len(e) == len(alts) else ""
+        e = [x.split("|") for x in e]
+        if len(alts) > 1:
+            a = alts[n].upper()
+            if self.allele is not None:
+                own = {a} if len({len(ref)} | {len(x) for x in alts}) == 1 else {a, a[1:] or "-"}      # VEP leaves out the first base of an indel record
+                e = [x for x in e if len(x) > self.allele and x[self.allele].upper() in own]
+            elif self.dna is not None:
+                e = [x for x in e if len(x) > self.dna and x[self.dna].upper().split("+")[-1].endswith(ref.upper() + ">" + a)]
+            else:
+                e = []
+        return ",".join(x[self.term] for x in e if len(x) > self.term)
 
 
 def order(samples, wanted, path):
@@ -119,13 +179,15 @@ def read_vcf(path, classes=10, tally=None, info="", altering=(), synonymous=(), 
     altering, synonymous = set(altering), set(synonymous)
     cache = {}
     ix = None
+    eff = Effects(info) if info else None
 
     def cell(x):
         g = x.split(":", 1)[0]
         v = cache.get(g)
         if v is None:
             al = GT.split(g)
-            v = cache[g] = (frozenset(int(a) for a in al if a not in (".", "", "0")), all(a not in (".", "") for a in al))
+            v = cache[g] = (frozenset(int(a) for a in al if a.isdecimal() and a != "0"), all(a.isdecimal() for a in al), any(a not in (".", "") and not a.isdecimal() for a in al))
+        tally.unreadable += v[2]
         return v
 
     def rows(fh):
@@ -134,24 +196,23 @@ def read_vcf(path, classes=10, tally=None, info="", altering=(), synonymous=(), 
                 continue
             f = line.rstrip("\r\n").split("\t")
             if len(f) != 9 + tally.n:
-                raise ScreenError("%s: a record at %s:%s has %d genotype columns, expected %d" % (path, f[0], f[1], len(f) - 9, tally.n))
+                raise ScreenError("%s: a record at %s:%s has %d genotype columns, expected %d" % (path, f[0], f[1] if len(f) > 1 else "?", max(0, len(f) - 9), tally.n))
             if pass_only and f[6] not in ("PASS", "."):
-                tally.not_pass = getattr(tally, "not_pass", 0) + 1
+                tally.not_pass += 1
                 continue
             if f[8].split(":", 1)[0] != "GT":
                 raise ScreenError("%s: record %s:%s has no GT in first place of FORMAT" % (path, f[0], f[1]))
             c = [cell(f[9 + i]) for i in ix]
             have, full = [x[0] for x in c], np.array([x[1] for x in c])
-            eff = 2
-            if info:
-                v = [p[len(info) + 1:] for p in f[7].split(";") if p.startswith(info + "=")]
-                eff = effect_class(v[0], altering, synonymous) if v else 2
-            for n, alt in enumerate(f[4].split(","), 1):
+            alts = f[4].split(",")
+            for n, alt in enumerate(alts, 1):
                 if alt in (".", "*") or alt.startswith("<") or "[" in alt or "]" in alt:
-                    tally.symbolic = getattr(tally, "symbolic", 0) + 1
+                    tally.symbolic += 1
                     continue
                 a = np.array([n in h for h in have])
-                yield (f[0], f[1], f[3], alt), tally.type_of(f[3], alt), eff, a, full | a
+                w = eff.terms(f[7], f[3], alts, n - 1) if eff else None
+                tally.n_effects += w is not None
+                yield tally.key(f[0], f[1], f[3], alt, path), tally.type_of(f[3], alt), effect_class(w or "", altering, synonymous), a, full | a
 
     with _open(path) as fh:
         for line in fh:
@@ -164,10 +225,18 @@ def read_vcf(path, classes=10, tally=None, info="", altering=(), synonymous=(), 
                 break
             if not line.startswith("##"):
                 break
+            if info and line.startswith("##INFO=<ID=%s," % info):
+                eff = Effects(info, line.rstrip("\r\n"))
         if ix is None:
             raise ScreenError("%s: no #CHROM line" % path)
         batches(tally, rows(fh))
+    if info and not tally.n_effects:
+        raise ScreenError("%s: no record has the INFO key %s" % (path, info))
     return tally
+
+
+NOT_NAMES = {"gene", "gene_id", "gene_name", "transcript", "transcript_id", "id", "qual", "filter", "info", "format", "depth", "dp", "af", "maf", "ac", "an", "end", "start", "strand", "type",
+             "class", "effect", "consequence", "impact", "carriers", "usable"}
 
 
 def read_matrix(path, classes=10, tally=None, columns=None, not_samples=(), altering=(), synonymous=()):
@@ -192,6 +261,9 @@ def read_matrix(path, classes=10, tally=None, columns=None, not_samples=(), alte
         names = [h for h in head if h not in used]
         if not names:
             raise ScreenError("%s: no column of an individual" % path)
+        odd = [x for x in names if x.lower() in NOT_NAMES]
+        if odd:
+            raise ScreenError("%s: column %s does not look like an individual; name it with --not-samples (or give it another name)" % (path, ", ".join(odd)))
         tally = tally or Tally(names, classes)
         o = order(names, tally.samples, path)
         col = [i for i, h in enumerate(head) if h not in used]
@@ -213,7 +285,7 @@ def read_matrix(path, classes=10, tally=None, columns=None, not_samples=(), alte
                     w = ecache.get(f[e])
                     if w is None:
                         w = ecache[f[e]] = effect_class(f[e], altering, synonymous)
-                yield (f[c], f[p], f[r], f[a]), tally.type_of(f[r], f[a]), w, g > 0, g >= 0
+                yield tally.key(f[c], f[p], f[r], f[a], path), tally.type_of(f[r], f[a]), w, g > 0, g >= 0
 
         batches(tally, rows())
     return tally
@@ -234,15 +306,21 @@ def ratio(a, b):
 
 
 def excess(p, s):
-    """smallest share of false variants, all of one type, that turns a share s into p"""
-    return max(0.0, (p - s) / (1 - s)) if np.isfinite(p) and np.isfinite(s) and s < 1 else np.nan
+    """share of false variants, all of one type, that turns a share s into p"""
+    if not (np.isfinite(p) and np.isfinite(s)):
+        return np.nan
+    return max(0.0, (p - s) / (1 - s)) if s < 1 else 0.0
 
 
 def screen(tally, shared_from=2, limit=0.10, min_variants=100, z=3.0):
-    """one record per individual. Flag 'yes': the lower limit of the share of one substitution type among the variants that only this individual
-    carries, set against the upper limit of the share of the same type among the variants it shares, needs at least `limit` false variants."""
+    """one record per individual. false_share_least: the lower limit of the share of a substitution type among the variants that only this individual
+    carries, set against the upper limit of the share of the same type among the variants it shares; the type with the largest value counts.
+    Flag 'yes': at least `limit`. false_share_estimate is the same from the shares themselves: near the truth when there are false variants, and
+    above 0 by chance when there are none, so it is no minimum. Both hold only if true private variants have the types of the shared ones."""
     if not 2 <= shared_from <= tally.K:
         raise ScreenError("shared variants start at 2 carriers or more, and at most at the last carrier class (%d)" % tally.K)
+    if not z > 0:
+        raise ScreenError("the number of standard errors is above 0")
     if not 0 < limit < 1:
         raise ScreenError("the limit is a share between 0 and 1")
     out = []
@@ -250,7 +328,7 @@ def screen(tally, shared_from=2, limit=0.10, min_variants=100, z=3.0):
         P, R = tally.S[i, 1], tally.S[i, shared_from:].sum(0)
         pt, rt = P[:6].sum(1), R[:6].sum(1)
         n, m = int(pt.sum()), int(rt.sum())
-        d = dict(sample_id=s, called=int(tally.called[i]), private_variants=int(P.sum()), private_single_base=n, private_other=int(P[OTHER].sum()),
+        d = dict(sample_id=s, called=int(tally.called[i]), private_variants=int(P.sum()), private_single_base=n, private_other=int(P[OTHER].sum()), private_incomplete=int(tally.private_incomplete[i]),
                  shared_single_base=m, private_altering=int(P[:6, 0].sum()), private_synonymous=int(P[:6, 1].sum()),
                  shared_altering=int(R[:6, 0].sum()), shared_synonymous=int(R[:6, 1].sum()))
         d["private_altering_per_synonymous"] = ratio(d["private_altering"], d["private_synonymous"])
@@ -261,15 +339,15 @@ def screen(tally, shared_from=2, limit=0.10, min_variants=100, z=3.0):
             low.append(excess(wilson(pt[j], n, z)[0], wilson(rt[j], m, z)[1]))
         d["low"] = low
         if n < min_variants or m < min_variants:
-            d.update(type_in_excess="", false_share_least=np.nan, false_share_lower=np.nan, false_variants_least=np.nan, flag="not_assessed",
+            d.update(type_in_excess="", false_share_least=np.nan, false_variants_least=np.nan, false_share_estimate=np.nan, false_variants_estimate=np.nan, flag="not_assessed",
                      flag_reason="fewer than %d private or shared single-base variants" % min_variants)
         else:
-            j = int(np.argmax([excess(d["private_" + t], d["shared_" + t]) for t in TYPES]))
+            point = [excess(d["private_" + t], d["shared_" + t]) for t in TYPES]
+            j = max(range(6), key=lambda q: (low[q], point[q]))
             t = TYPES[j]
-            e = excess(d["private_" + t], d["shared_" + t])
             hit = low[j] >= limit
-            d.update(type_in_excess=t, false_share_least=e, false_share_lower=low[j], false_variants_least=e * n, flag="yes" if hit else "no",
-                     flag_reason="%s is %.3f of the private and %.3f of the shared variants; at least %.3f of the private variants are false if true ones have the shared types; %s the limit %g" % (
+            d.update(type_in_excess=t if low[j] > 0 else "", false_share_least=low[j], false_variants_least=low[j] * n, false_share_estimate=point[j], false_variants_estimate=point[j] * n,
+                     flag="yes" if hit else "no", flag_reason="%s is %.3f of the private and %.3f of the shared variants; if true private variants have the types of the shared ones, at least %.3f of the private variants are false; %s the limit %g" % (
                          t, d["private_" + t], d["shared_" + t], low[j], "at or above" if hit else "below", limit))
         out.append(d)
     x = np.array([d["private_variants"] for d in out], float)

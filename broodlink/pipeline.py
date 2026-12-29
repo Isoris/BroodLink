@@ -416,13 +416,14 @@ class Run:
             return {}
         try:
             D, M, s = variant_screen.run(files)
-        except variant_screen.K.ScreenError as ex:
-            self.note(f"--snp_indel: false calls per fish not assessed: {ex}")
-            return {"small_variant_screen": {"state": "not_assessed", "why": str(ex)}}
-        self.put("qc", "variant_screen", D, "qc_variant_screen.tsv", "False small-variant calls per fish: variants only this fish carries against those it shares, by substitution type and effect. " + s["rule"] + ". Flags only, for small-variant calls only.")
+        except Exception as ex:                                 # an optional table; whatever the file holds, it may not stop the run
+            why = str(ex) if isinstance(ex, variant_screen.K.ScreenError) else f"{type(ex).__name__}: {ex}"
+            self.note(f"--snp_indel: false calls per fish not assessed: {why}")
+            return {"small_variant_screen": {"state": "not_assessed", "why": why}}
+        self.put("qc", "variant_screen", D, "qc_variant_screen.tsv", "False small-variant calls per fish: variants only this fish carries against those it shares, by substitution type and effect; private_incomplete = private variants with a missing genotype in another fish, which may be shared in truth. " + s["rule"] + ". Flags only, for small-variant calls only.")
         self.put("qc", "variant_minimum", M, "qc_variant_minimum_carriers.tsv", "All small variants again for every smallest number of carriers (1 = nothing left out).")
         if s["n_flagged"]:
-            self.note(f"--snp_indel: {s['n_flagged']} of {len(D)} fish hold many false calls among the variants that only one fish carries (00_qc/qc_variant_screen.tsv); nothing was removed; read results on rare variants with and without them")
+            self.note(f"--snp_indel: {s['n_flagged']} of {len(D)} fish probably hold many false calls among the variants that only one fish carries (00_qc/qc_variant_screen.tsv); nothing was removed; read results on rare variants with and without them")
         return {"small_variant_screen": s}
 
     def _rebind_plan(self):

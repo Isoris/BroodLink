@@ -29,7 +29,7 @@ def test_planted_false_calls(tmp_path):
     D, M, s = variant_screen.run([write(tmp_path / "a.vcf")])
     assert s["flagged"] == ["F2"] and s["n_not_assessed"] == 0
     r = D.set_index("individual").loc["F2"]
-    assert r.type_in_excess == "C>G" and abs(r.false_share_least - 2 / 3) < 0.05
+    assert r.type_in_excess == "C>G" and abs(r.false_share_estimate - 2 / 3) < 0.05 and 0.5 < r.false_share_least < 2 / 3
     assert M.variants[0] == 3000 + 12 * 300 + 601 and M.variants[1] < M.variants[0]
     assert r.private_altering > 0 and r.private_synonymous > 0
 
@@ -50,6 +50,14 @@ def test_an_input_that_cannot_be_screened_is_a_note(tmp_path):
     s, notes, tables = step(write(tmp_path / "b.vcf", twice=True))
     assert s["small_variant_screen"]["state"] == "not_assessed" and not tables and "more than once" in notes[0]
     assert step(None) == ({}, [], {})
+
+
+def test_an_unexpected_error_does_not_stop_the_run(tmp_path, monkeypatch):
+    def broken(files):
+        raise MemoryError("x")
+    monkeypatch.setattr(variant_screen, "run", broken)
+    s, notes, tables = step(write(tmp_path / "a.vcf"))
+    assert s["small_variant_screen"]["state"] == "not_assessed" and "MemoryError" in notes[0] and not tables
 
 
 def test_a_run_holds_the_screen(run_snp_indel_only):

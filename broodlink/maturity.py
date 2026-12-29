@@ -54,7 +54,7 @@ STEPS = {
 
 # parts of a step that carry another label than the step
 PARTS = {
-    "qc.variant_screen": (EXPERIMENTAL, "planted false calls of one type are found and clean fish are not flagged; false calls with the types of true variants are not seen; no resequenced fish"),
+    "qc.variant_screen": (EXPERIMENTAL, "planted false calls of one type are found and clean fish are not flagged; false calls with the types of true variants or of many types are not seen; a fish of another population can be flagged without false calls; no resequenced fish"),
     "haplotypes.scan": (EXPERIMENTAL, "intervals found by the scan are candidates, detected automatically, not validated"),
     "haplotypes.tag_variants": (EXPERIMENTAL, "the rule is unchanged since version 0.1.0 and the published counts come from it; no test against an independent answer"),
     "barcode.junction": (EXPERIMENTAL, JUNCTION_NOTE),
