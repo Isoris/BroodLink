@@ -61,6 +61,14 @@ def test_NEG_no_signal_assigns_at_chance():
     assert S.share_right_component < .65 and S.P > .05
 
 
+def test_equal_differences_are_picked_by_position_not_by_row():
+    chrom, pos = np.array(["c2", "c1", "c1", "c1"]), np.array([50, 900, 100, 500])
+    d = np.array([[.5], [.5], [.5], [.9]])
+    want = [("c1", 500), ("c1", 100), ("c1", 900)]
+    for o in ([0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]):
+        assert [(chrom[o][r], pos[o][r]) for r in B.pick(d[o], chrom[o], pos[o], 3, 10)[0]] == want
+
+
 def test_single_family_component_is_not_assessed():
     ms, fish, fam, comp = cohort(True)
     comp = comp.copy()

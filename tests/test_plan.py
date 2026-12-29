@@ -159,3 +159,13 @@ def test_missing_inputs_say_what_to_give():
         main(["plan"])
     with pytest.raises(SystemExit, match="needs --markers"):
         main(["plan", "--bands", "x.tsv"])
+
+
+def test_equal_partners_are_counted_and_do_not_depend_on_the_order():
+    """three fish of one karyotype: every partner is equally good; the table says so and is the same for any order of the fish"""
+    got = []
+    for ids in ("abcd", "dcba"):
+        P = plan.build(list(ids), np.array([[0], [0], [0], [0]]), ["i0"], np.zeros((4, 4)))["partners"]
+        assert (P.partners_with_this_score == 3).all()
+        got.append({f: list(x.partner) for f, x in P.groupby("fish")})
+    assert got[0] == got[1] and got[0]["a"] == ["b", "c", "d"]

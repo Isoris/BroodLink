@@ -56,7 +56,7 @@ def pick(delta, chrom, pos, k, spacing):
     for g in range(delta.shape[1]):
         d = np.abs(np.nan_to_num(delta[:, g]))
         sel = []
-        for r in np.argsort(-d, kind="stable"):
+        for r in np.lexsort((np.asarray(pos), np.asarray(chrom).astype(str), -d)):       # equal differences: chromosome, then position
             if d[r] <= 0 or len(sel) == k:
                 break
             if all(chrom[r] != chrom[s] or abs(int(pos[r]) - int(pos[s])) >= spacing for s in sel):

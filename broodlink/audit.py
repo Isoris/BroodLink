@@ -118,7 +118,7 @@ def run_audit(nom, unit_of, audit_sets, cfg, seed, single_input=False):
         summ["ran"] = False
         return E, summ
     summ["ran"] = True
-    pref = sorted(audit_sets, key=lambda m: (m.klass != "DEL", -m.n))
+    pref = sorted(audit_sets, key=lambda m: (m.klass != "DEL", -m.n, m.name))
     g1set = pref[0]
     scored = E[isfam & (E.min_n >= 2)]
     pairs = list(zip(scored.unit_a, scored.unit_b))

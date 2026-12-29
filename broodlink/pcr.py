@@ -505,7 +505,7 @@ def screen(intervals, geno, samples, dels, cfg, tags=None):
     S = pd.DataFrame(rows, columns=SCREEN_COLS + ["_d"])
     if len(S):
         # order of the published screening table: largest frequency difference first; ties by position
-        S = S.sort_values(["interval", "_d", "start"], ascending=[True, False, True], kind="stable").reset_index(drop=True)
+        S = S.sort_values(["interval", "_d", "start", "end", "variant_id"], ascending=[True, False, True, True, True], kind="stable").reset_index(drop=True)
         S["rank_in_interval"] = S.groupby("interval", sort=False).cumcount() + 1
     return S
 

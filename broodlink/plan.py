@@ -218,8 +218,11 @@ def build(fish, K, names, theta=None, H=None, family=None, sex=None, focal=(), k
     best = []
     for f in range(n):
         r = np.flatnonzero(((i == f) | (j == f)) & m & np.isfinite(T.score.to_numpy()))
-        for q, k in enumerate(r[np.argsort(-T.score.to_numpy()[r], kind="stable")][:partners], 1):
-            best.append(dict(fish=fish[f], rank=q, partner=fish[j[k] if i[k] == f else i[k]], **{c: T[c].iloc[k] for c in ("inversion_mix", "expected_heterozygosity", "expected_inbreeding", "score")}))
+        other = np.array([fish[j[k] if i[k] == f else i[k]] for k in r], object)
+        sc = T.score.to_numpy()[r]
+        for q, k in enumerate(r[np.lexsort((other.astype(str), -sc))][:partners] if len(r) else [], 1):                # equal scores: by fish id
+            best.append(dict(fish=fish[f], rank=q, partner=fish[j[k] if i[k] == f else i[k]], **{c: T[c].iloc[k] for c in ("inversion_mix", "expected_heterozygosity", "expected_inbreeding", "score")},
+                             partners_with_this_score=int(np.isclose(sc, T.score.iloc[k], rtol=0, atol=1e-12).sum())))
     inv = []
     for k, name in enumerate(names):
         c = [int((K[:, k] == v).sum()) for v in (0, 1, 2)]
@@ -276,7 +279,7 @@ def primer_rows(markers):
 def dosage_of(sets, fish, seed, limit=20000):
     """dosage of the best genome-wide set (SNPs first), sites x fish in the order of `fish` -> (dosage, genotypes, name) or None"""
     order = {"SNP": 0, "SNP_INDEL": 0, "INDEL": 1, "DEL": 2}
-    s = sorted((m for m in sets if m.klass in order), key=lambda m: (order[m.klass], -m.n))
+    s = sorted((m for m in sets if m.klass in order), key=lambda m: (order[m.klass], -m.n, m.name))
     s = [m for m in s if m.n >= 200 and has_reference_genotypes(m) and set(fish) <= set(m.samples)]
     if not s:
         return None

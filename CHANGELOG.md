@@ -6,6 +6,10 @@ Review of 8 December 2026 against the use of BroodLink in the hatchery manuscrip
 
 New (28 December 2026)
 
+- Equal values are no longer decided by the order of the rows (30 December 2026): marker set of Gate 1, ranks of the deletions that mark an arrangement, markers of the pedigree components,
+  best partners. `best_partners` has the new column `partners_with_this_score`: how many partners are equally good for that fish. The suggested pairs of a plan can still be one of several
+  equally good plans.
+
 - `broodlink plan`: which fish to cross with which, as one page (`START_HERE.html`), from a VCF, known markers, PCR
   bands or karyotypes. Every `broodlink run` writes the page too.
 - `broodlink crossing` and the folder `breeding/`, written by every run: pairs, component matrix and its null, cost of
