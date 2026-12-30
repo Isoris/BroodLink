@@ -8,12 +8,15 @@ No recombination inside an interval, no selection, no gamete loss. Focal interva
 chromosome are reported (they are not independent). The plans are planning aids, not breeding recommendations."""
 from __future__ import annotations
 
+import math
 import os
+from collections import Counter
 
 import networkx as nx
 import numpy as np
 import pandas as pd
 
+from . import drawcheck
 from .io import read_text_table
 
 NO_GROUP = "no group"
@@ -110,6 +113,15 @@ def group_matrix(T, groups):
             r["note"] = "fewer than 3 pairs" if len(d) < 3 else ""
             rows.append(r)
     return pd.DataFrame(rows)
+
+
+def distinct_groupings(lab):
+    """number of different ways to give the group labels to the families; groups of the same size are interchangeable"""
+    n = list(Counter(lab).values())
+    k = math.factorial(sum(n))
+    for x in n + list(Counter(n).values()):
+        k //= math.factorial(x)
+    return k
 
 
 def matrix_null(T, family, component, i, j, n_perm, seed):
@@ -217,6 +229,10 @@ def compute(k, fish, family, comp, i, j, th, focal, kin_max, max_het=None, sex=N
     groups = sorted(set(comp) - {NO_GROUP}) + ([NO_GROUP] if (comp == NO_GROUP).any() else [])
     out = {"CROSSING_PAIRS": T, "CROSSING_GROUP_MATRIX": group_matrix(T, groups), "CROSSING_GROUP_NULL": matrix_null(T, family, comp, i, j, permutations, seed),
            "CROSSING_RULE_COST": rule_cost(T, k, family, comp, i, j, kin_max, focal, sex is not None)}
+    N = out["CROSSING_GROUP_NULL"].iloc[0]
+    if N.state == "COMPUTED":
+        fam = {f: c for f, c in zip(family, comp) if f and c != NO_GROUP}
+        drawcheck.warn(N.permutations, 1, distinct=min(distinct_groupings(fam.values()), 10 ** 18), corrected=False, what="between minus within components", out=notes.append)
     if not m.any():
         notes.append("no pair is allowed by the rule: no pairing plan")
     elif len(fish) > plan_limit:

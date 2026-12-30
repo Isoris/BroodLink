@@ -15,13 +15,14 @@ class when a likelihood-ratio test rejects frequency 0 and 1 (genotype likelihoo
 shifted upwards and is compared between classes only. Classes 0 and 2 carry no ancestral meaning."""
 from __future__ import annotations
 
+import math
 import os
 
 import numpy as np
 import pandas as pd
 
 from . import __version__, inversions, maturity
-from .io import detail, write_tsv
+from .io import detail, warn_draws, warn_draws_each, write_tsv
 from .nomination import bh
 
 FOLDER = "arrangements"
@@ -352,6 +353,8 @@ def diversity(ms, K, fish, family, co, sizes, mask, cfg, seed, whole, others=())
         w = W[W.state == "COMPUTED"].fst.to_numpy()
         D["share_of_windows_with_fst_at_least"] = [(1 + (w >= x).sum()) / (1 + len(w)) if len(w) and np.isfinite(x) else np.nan for x in D.fst]
         D["windows_compared"] = len(w)                              # the share cannot be below 1 / (windows + 1)
+        n = D.share_of_windows_with_fst_at_least.notna().sum()
+        warn_draws_each(D, [len(w)] * n, "share_of_windows_with_fst_at_least, read as a P")
     return D, W, pd.DataFrame(freq), pd.concat(prof, ignore_index=True) if prof else pd.DataFrame(), pd.DataFrame(edge)
 
 
@@ -424,9 +427,15 @@ def chi2(tab):
 NO_VALUE = ["", "na", "n/a", "nan", "none", "null", "unknown", "missing", "-", "--", "?", ".", "-9", "-99", "-999", "#n/a"]
 
 
+def orders(lab):
+    """number of different orders of the labels"""
+    n = np.unique(lab, return_counts=True)[1]
+    return math.factorial(int(n.sum())) // math.prod(math.factorial(int(x)) for x in n)
+
+
 def sample_columns(K, names, meta, family, unrelated, c, seed):
     """karyotype against every usable column of --samples. K fish x interval, NaN missing; meta aligned to the fish"""
-    rows, left = [], []
+    rows, left, warned = [], [], []
     fam = np.asarray(family, object)
     for col in meta.columns:
         v = meta[col].fillna("").astype(str).str.strip().to_numpy(object)
@@ -439,7 +448,7 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
         lab = np.array([-1 if x == "" else big.index(x) if x in big else len(big) for x in v])
         level = big + (["other"] if (lab == len(big)).any() else [])
         rng = np.random.default_rng([seed, 12, len(rows)])
-        here = []
+        here, ways = [], {}
         for k, name in enumerate(names):
             row = dict(column=col, interval=name)
             for kind in ("all", "unrelated", "within_family"):
@@ -452,6 +461,8 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
                 if len(g) < 10 or len(set(g)) < 2 or len(set(l)) < 2:
                     row |= {f"cramers_v_{kind}": np.nan, f"P_{kind}": np.nan}
                     continue
+                w = math.prod(orders(l[f == x]) for x in set(f)) if kind == "within_family" else orders(l)
+                ways[kind] = max(ways.get(kind, 0), w)            # the interval with the most arrangements
                 one, two = np.eye(3)[g], np.eye(len(level))
                 obs = one.T @ two[l]
                 R = np.empty((c["column_permutations"], len(l)), int)
@@ -474,10 +485,13 @@ def sample_columns(K, names, meta, family, unrelated, c, seed):
             p = np.array([r[f"P_{kind}"] for r in here])
             q = np.full(len(p), np.nan)
             q[np.isfinite(p)] = bh(p[np.isfinite(p)])
+            warn_draws(warned, c["column_permutations"], np.isfinite(p).sum(), ways.get(kind), what=f"sample column {col}, {kind.replace('_', ' ')} fish")
             for r, x in zip(here, q):
                 r[f"q_{kind}"] = x
         rows += [r | dict(permutations=c["column_permutations"], state="COMPUTED" if any(np.isfinite(r[f"P_{x}"]) for x in ("all", "unrelated", "within_family")) else "NOT_ASSESSED {one karyotype or one level among the fish with both}") for r in here]
-    return pd.DataFrame(rows + left)
+    T = pd.DataFrame(rows + left)
+    T.attrs = {"warnings": warned} if warned else {}
+    return T
 
 
 def write_arrangements(run):

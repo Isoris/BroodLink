@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, maturity
-from .io import detail, has_reference_genotypes, write_tsv
+from .io import detail, has_reference_genotypes, warn_draws_each, write_tsv
 from .audit import SV_LIKE
 
 FOLDER = "structural_variants"
@@ -217,7 +217,10 @@ def shared_per_link(ms, members, links, scores, c, linked, min_n):
             n = np.array([(C[x] & C[y] & h).sum() for x, y in near])
             o = int((both & h).sum())
             chro.append(dict(family_a=a, family_b=b, link_status=status, chrom=ch, shared=o, null_median=np.median(n) if len(n) else np.nan, null_95=np.percentile(n, 95) if len(n) else np.nan, state=why))
-    return pd.DataFrame(rows), pd.DataFrame(chro)
+    T = pd.DataFrame(rows)
+    if len(T):
+        warn_draws_each(T, T.null_pairs[T.share_of_null_at_least.notna()], "share_of_null_at_least, read as a P", limit=c["link_null_pairs"])
+    return T, pd.DataFrame(chro)
 
 
 def write_structural(run):

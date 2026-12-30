@@ -19,8 +19,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import mannwhitneyu, norm
 
+from .crossing import distinct_groupings
 from .family_effect import eta_vec
-from .io import Progress, allele_freq, detail, log
+from .io import STRICT, Progress, allele_freq, detail, log, warn_draws_each
 
 SCAN_LABEL = "candidate, detected automatically, not validated"
 
@@ -636,7 +637,7 @@ def subclusters(intervals, per_ind, dels, cfg, seed):
     """Sub-clusters inside each karyotype class and whether deletion dosage supports each split."""
     sc = cfg["inversions"]["subclusters"]; rows, assign_rows = [], []
     rng = np.random.default_rng(seed + 3)
-    dX = None
+    dX, ways = None, []
     if dels is not None:
         dX = dels.G.astype(float); dX[dels.G < 0] = np.nan
         dix = {s: i for i, s in enumerate(dels.samples)}
@@ -661,5 +662,9 @@ def subclusters(intervals, per_ind, dels, cfg, seed):
                     obs, nm, p, nt = diagnostic_deletions(dX[m][:, [k for k, _ in keep]], np.array([v for _, v in keep]), sc, rng)
                     row.update({"n_deletions_tested": nt, "n_diagnostic_deletions": obs, "expected_by_permutation": nm, "p_permutation": p,
                                 "split_supported_by_deletions": bool(p < 0.05)})
+                    if nt:
+                        ways.append(distinct_groupings([v for _, v in keep]))
             rows.append(row)
-    return pd.DataFrame(rows), pd.DataFrame(assign_rows, columns=["interval", "class", "individual", "subcluster"])
+    T = pd.DataFrame(rows)
+    warn_draws_each(T, [sc["n_permutations"]] * len(ways), "sub-clusters, support by deletions", 0.05 * STRICT, distinct=ways)
+    return T, pd.DataFrame(assign_rows, columns=["interval", "class", "individual", "subcluster"])

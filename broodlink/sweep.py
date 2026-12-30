@@ -18,7 +18,7 @@ import pandas as pd
 
 from . import audit, barcode, families, inversions, network, nomination, relatedness
 from .evaluate import family_map, family_scores, link_scores, link_set
-from .io import log, read_haplotypes, read_intervals_bed, read_relatedness, read_variants, read_fai
+from .io import STRICT, log, warn_draws, read_haplotypes, read_intervals_bed, read_relatedness, read_variants, read_fai
 from .mask import apply_mask, build_mask
 
 PROVENANCE = {
@@ -86,6 +86,11 @@ def _nom(D, M, cfg, seed=1, n_perm=2000):
     return nomination.nominate(D["R"], dict(zip(M.individual, M.unit)), cfg, seed, n_perm=n_perm)
 
 
+def _few(D, nom, cfg, n_perm, setting):
+    """warning when one unit pair alone cannot be nominated with this number of permutations; kept for the report"""
+    warn_draws(D.setdefault("warnings", []), n_perm, len(nom), alpha=cfg["nomination"]["q_max"] * STRICT, what=f"nomination, {setting}")
+
+
 def sweep_families(D, cfg, quick):
     rows = []
     for name, key, vals, dflt in (("families_theta", "theta_min", [0.10, 0.125, 0.15, 0.177, 0.20, 0.225, 0.25], 0.177),
@@ -104,12 +109,14 @@ def sweep_nomination_theta(D, cfg, quick):
             sc = link_scores(link_set(nom, fm, nom.nominated & (nom.unassigned_sides == 0)), D["ref_links"])
             rows.append({"sweep": "nomination_theta", "setting": f"theta_min = {v}, theta_max = {'none' if tmax is None else tmax}", "value": v,
                          "is_default": v == 0.0884 and tmax is None, "n_nominated_all_units": int(nom.nominated.sum()), **sc, "n_permutations": npm})
+    _few(D, nom, cfg, npm, f"sweep of the kinship limits, {npm} permutations")
     return rows
 
 
 def sweep_audit_size(D, cfg, quick):
     rows = []; M = _fam(D, cfg); fm = family_map(M, D["ref_fam"]); nom = _nom(D, M, cfg, n_perm=1000 if quick else 5000)
     unit_of = dict(zip(M.individual, M.unit))
+    _few(D, nom, cfg, 1000 if quick else 5000, f"sweep of the smallest family size, {1000 if quick else 5000} permutations")
     for v in [2, 3, 4, 5, 6]:
         E, s = audit.run_audit(nom, unit_of, D["svs"], _cfg(cfg, audit__min_family_size=v), 1)
         aud = E.auditable
@@ -133,6 +140,7 @@ def sweep_permutations(D, cfg, quick, counts=None, seeds=None):
             nom = _nom(D, M, cfg, seed=sd, n_perm=n)
             sets.append({(a, b) for a, b in zip(nom.unit_a[nom.nominated], nom.unit_b[nom.nominated])})
             fsets.append(link_set(nom, fm, nom.nominated & (nom.unassigned_sides == 0)))
+        _few(D, nom, cfg, n, f"sweep setting n_permutations = {n}")
         jac = [len(a & b) / len(a | b) if (a | b) else 1.0 for a, b in itertools.combinations(sets, 2)]
         rows.append({"sweep": "permutations", "setting": f"n_permutations = {n}", "value": n, "is_default": n == 20000, "n_seeds": len(seeds),
                      "nominated_min": min(map(len, sets)), "nominated_max": max(map(len, sets)), "jaccard_across_seeds_mean": round(float(np.mean(jac)), 4),
@@ -228,7 +236,7 @@ def run_sweeps(data, out, cfg, quick=False, only=None, D=None):
     P = pd.DataFrame([{"sweep": k, **v, "discriminator": DISCRIMINATOR[k]} for k, v in PROVENANCE.items()])
     P.to_csv(os.path.join(out, "sweep_provenance.tsv"), sep="\t", index=False, lineterminator="\n")
     with open(os.path.join(out, "sweep_report.md"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(report_md(allrows, D["name"]))
+        fh.write(report_md(allrows, D["name"], D.get("warnings", ())))
     try:
         figure(allrows, os.path.join(out, "sweep_summary"), D["name"])
     except Exception as exc:                                         # the tables are the result; the figure is a view of them
@@ -237,8 +245,8 @@ def run_sweeps(data, out, cfg, quick=False, only=None, D=None):
     return allrows
 
 
-def report_md(rows, name):
-    L = [f"Data: {name}.", ""]
+def report_md(rows, name, warnings=()):
+    L = [f"Data: {name}.", ""] + [f"- {w}" for w in dict.fromkeys(warnings)] + ([""] if warnings else [])
     for sw in dict.fromkeys(r["sweep"] for r in rows):
         T = pd.DataFrame([r for r in rows if r["sweep"] == sw]).drop(columns=["sweep", "value"])
         T["is_default"] = np.where(T.is_default, "default", "")

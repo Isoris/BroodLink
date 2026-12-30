@@ -17,7 +17,7 @@ import pandas as pd
 
 from . import __version__, crossing, diversity, maturity, pcr, pcr_insertions
 from .exports import components, kinship_matrix, settings
-from .io import InputError, detail, write_tsv
+from .io import InputError, detail, log, warn_draws, warn_draws_each, write_tsv
 
 FOLDER = "breeding"
 
@@ -190,6 +190,10 @@ def component_markers(sets, fish, family, comp, c, seed, reference=None, cfg=Non
         summ.append({**row, "individuals_tested": len(t), "families_tested": t.family.nunique(), "share_right_component": obs, "share_right_permuted_mean": nul.mean() if len(nul) else np.nan,
                      "share_right_permuted_max": nul.max() if len(nul) else np.nan, "P": (1 + (nul >= obs).sum()) / (len(nul) + 1) if len(nul) else np.nan, "permutations": len(nul),
                      "state": "COMPUTED" if np.isfinite(obs) else "NOT_ASSESSED {no family can be left out}"})
+    summ = pd.DataFrame(summ)
+    if "P" in summ:
+        n = summ.permutations[summ.P.notna()]
+        warn_draws_each(summ, n, "component markers", distinct=[crossing.distinct_groupings({f: x for f, x in zip(fam, cc)}.values())] * len(n))
     P = pd.DataFrame(panel)
     if len(P) and reference is not None:
         fl, half = int(c["flank_bp"]), []
@@ -211,7 +215,7 @@ def component_markers(sets, fish, family, comp, c, seed, reference=None, cfg=Non
         P = pd.concat([P, pd.DataFrame(half)], axis=1)
     elif len(P):
         P["sequence_state"] = "NOT_ASSESSED {--reference not given}"
-    return P, (pd.concat(who, ignore_index=True) if who else pd.DataFrame()), pd.DataFrame(summ)
+    return P, (pd.concat(who, ignore_index=True) if who else pd.DataFrame()), summ
 
 
 def _focal(run, names):
@@ -271,6 +275,9 @@ def write_breeding(run):
         kin = c["kin_max"] if c["kin_max"] is not None else run.cfg["nomination"]["theta_min"]
         T, m, more = crossing.compute(K, fish, family, comp, i, j, th, [names.index(x) for x in focal], kin, c["max_het_focal"], None, c["permutations"], c["random_plans"], run.seed)
         notes += more
+        for x in more:
+            if "WARNING" in x:
+                run.note(x)
         text = {"CROSSING_PAIRS": f"Every pair of individuals: kinship, rule (kinship < {kin:g}), expected share of heterokaryotypic intervals of an offspring; with focal intervals the exact distribution of their number.",
                 "CROSSING_GROUP_MATRIX": "Every pedigree component x component cell: pairs, kinship and expected heterokaryotypy (diagonal: pairs inside the component).",
                 "CROSSING_GROUP_NULL": "Between minus within components, against component labels permuted over whole families.",

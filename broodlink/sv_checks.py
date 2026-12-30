@@ -15,6 +15,7 @@ import itertools
 import numpy as np
 import pandas as pd
 
+from .io import warn_draws, warn_draws_each
 from .nomination import bh
 from .structural import SIZES, _r, _z, fit_probability, lengths, size_label
 
@@ -111,6 +112,8 @@ def blocks(sets, inside, fish, family, c, seed):
     r = corr(X, ok)
     P = sign_flip_p(X, ok, i, j, unit, c["block_sign_flips"], rng)
     keep = bh(P) <= .05
+    warned = []                                                  # one sign per family or single fish; all signs changed = the same |sum|
+    warn_draws(warned, c["block_sign_flips"], len(P), 2 ** (len(set(unit)) - 1), what="linkage blocks, sign flips of the pairs of calls")
     Y, w = X.copy(), ok.copy()
     for x in range(len(Y)):                                       # NEG-: every call gets its own order of the fish
         p = rng.permutation(Y.shape[1])
@@ -303,7 +306,7 @@ def sibling_concordance(ms, members, c, seed):
     n = (ms.G[:, used] >= 0).sum(1)
     af = np.where(ms.G[:, used] > 0, ms.G[:, used], 0).sum(1) / np.maximum(2 * n, 1)
     ok = (n > 0) & (af > c["link_af_min"]) & (af < 1 - c["link_af_min"])
-    draws = {}
+    draws, made = {}, 0
     for f in big:
         other = [v for g, v in mem.items() if g != f]
         n = len(mem[f])
@@ -331,8 +334,11 @@ def sibling_concordance(ms, members, c, seed):
                 y = C[D[:, a], D[:, b]]
                 w = np.isfinite(y)
                 y = np.where(w, y, 0).sum(1) / np.maximum(w.sum(1), 1)
+                made += 1
                 rows.append(row | dict(random_mean=y.mean(), random_5=np.percentile(y, 5), random_95=np.percentile(y, 95), random_max=y.max(), P=(1 + (y >= x.mean()).sum()) / (1 + len(y)), random_sets=len(y), state="COMPUTED"))
-    return pd.DataFrame(rows)
+    T = pd.DataFrame(rows)
+    warn_draws_each(T, [c["concordance_draws"]] * made, "concordance of full sibs against random sets")
+    return T
 
 
 def missing_cutoffs(sets, family_fish, depth=None):

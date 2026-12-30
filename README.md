@@ -142,7 +142,7 @@ intervals, and a simulated gene file). On this cohort the example run finds the 
 and no other, labels 5 of them "supported", and calls 17 of 28 shared-parent genotypes, all
 17 correct.
 
-Run the tests with `pip install pytest && pytest` (159 tests; the unit tests alone,
+Run the tests with `pip install pytest && pytest` (207 tests; the unit tests alone,
 `pytest tests/test_units.py`, take under a minute). The 21 tests that need the full example run with
 every figure are left out by default: `pytest -m slow`.
 

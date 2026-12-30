@@ -9,6 +9,7 @@ chromosome and (2) at the same distance from a chromosome end on the other chrom
 A fish without a row in the file is NOT_ASSESSED, not 0: the file cannot tell "no tract" from "not analysed"."""
 from __future__ import annotations
 
+import math
 import os
 
 import numpy as np
@@ -16,7 +17,7 @@ import pandas as pd
 from scipy import stats
 
 from . import __version__, maturity
-from .io import InputError, detail, write_tsv
+from .io import InputError, detail, warn_draws, warn_draws_each, write_tsv
 from .mask import Mask, _merge, read_bed
 
 FOLDER = "roh"
@@ -141,7 +142,7 @@ def icc1(groups):
 
 def summary(W, T, breaks, family, unrelated, depth, n_perm, rng):
     """cohort statistics of every estimator: spread, length classes, families, unrelated subset, association with depth"""
-    rows = []
+    rows, warned = [], []
     ok = (W.state == "COMPUTED").to_numpy()
     w, fam = W[ok], np.asarray(family, object)[ok]
     un = w.individual.isin(set(unrelated)).to_numpy()
@@ -180,9 +181,12 @@ def summary(W, T, breaks, family, unrelated, depth, n_perm, rng):
             med = np.concatenate([np.median(f[np.argsort(rng.random((min(1000, n_perm - b), len(f))), 1)[:, :k]], 1) for b in range(0, n_perm, 1000)])
             add("median, unrelated subset", o, k)
             add(f"unrelated subset against random subsets of the same size, two-sided P ({n_perm} draws)", min(1, 2 * min((med <= o).sum() + 1, (med >= o).sum() + 1) / (n_perm + 1)), k)
+            warn_draws(warned, n_perm, 1, math.comb(len(f), k), tail_count=2, corrected=False, what=f"F_ROH, unrelated subset against random subsets, {e} estimator")
         else:
             add("median, unrelated subset", np.nan, int(un.sum()), "unrelated subset under 5 fish, or every fish")
-    return pd.DataFrame(rows)
+    Q = pd.DataFrame(rows)
+    Q.attrs = {"warnings": warned} if warned else {}
+    return Q
 
 
 # ------------------------------------------------------------------ intervals
@@ -266,7 +270,12 @@ def interval_shares(K, names, co, T, sizes, fish, n_windows, rng):
             r.update({f"{k}_mean_same_fish_{g}": own[u].mean() if u.any() else np.nan for g, u in sel.items() if g != "all"})
             win += [dict(interval=x, control=k, chrom=q, start=a, end=a + L, mean_roh_share=y) for (q, a), y in zip(w, m)]
         rows.append({**r, "state": "COMPUTED"})
-    return pd.DataFrame(rows), pd.DataFrame(win), S
+    I = pd.DataFrame(rows)
+    for k, t in (("same_chromosome", "random windows of the same chromosome"), ("same_position", "windows of the other chromosomes")):
+        if f"{k}_P_ge" in I:                                       # the windows of the other chromosomes are all there are
+            n = I[f"{k}_windows"][I[f"{k}_P_ge"].notna()]
+            warn_draws_each(I, n, f"ROH in intervals against {t}", limit=np.inf if k == "same_position" else None)
+    return I, pd.DataFrame(win), S
 
 
 def inside_outside(T, D, co, names, fish, unrelated):

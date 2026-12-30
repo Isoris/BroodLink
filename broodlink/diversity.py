@@ -14,8 +14,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .crossing import NO_GROUP
-from .io import has_reference_genotypes
+from .crossing import NO_GROUP, distinct_groupings
+from .io import has_reference_genotypes, warn_draws
 from .nomination import bh
 
 
@@ -55,9 +55,11 @@ def component_diversity(K, names, family, comp, permutations, seed):
     a, b = np.array([x[2] for x in nul]), np.array([x[3] - x[4] for x in nul])
     P = (1 + (a >= icc - 1e-12).sum(0)) / (permutations + 1)
     Q = (1 + (b >= HT - HS - 1e-12).sum(0)) / (permutations + 1)
-    return pd.DataFrame(dict(interval=names, individuals=F.sum((1, 2)).astype(int), families=len(fams), components=len(groups), entropy_total=ht, entropy_within_components=hw, entropy_between_components=icc,
+    D = pd.DataFrame(dict(interval=names, individuals=F.sum((1, 2)).astype(int), families=len(fams), components=len(groups), entropy_total=ht, entropy_within_components=hw, entropy_between_components=icc,
                              between_null_median=np.median(a, 0), between_null_95=np.percentile(a, 95, 0), P_between=P, q_between=bh(P), HT=HT, HS=HS, HO=HO, HT_minus_HS=HT - HS, HS_minus_HO=HS - HO,
                              HT_minus_HS_null_median=np.median(b, 0), HT_minus_HS_null_95=np.percentile(b, 95, 0), P_HT_minus_HS=Q, q_HT_minus_HS=bh(Q), permutations=permutations, state="COMPUTED"))
+    warn_draws(D, permutations, len(D), distinct_groupings(lab), what="component diversity, P_between and P_HT_minus_HS")
+    return D
 
 
 def _orders(family, comp, scheme, rng):

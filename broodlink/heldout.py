@@ -24,7 +24,7 @@ import pandas as pd
 
 from . import __version__, maturity
 from .audit import SV_LIKE, hwe, transmission_tensor
-from .io import detail, write_tsv
+from .io import STRICT, detail, warn_draws_each, write_tsv
 from .network import _fkey
 
 FOLDER = "heldout"
@@ -149,6 +149,8 @@ def compatibility(L, c, rng):
     X, F = pd.DataFrame(ctrl, columns=["test", "family"] + cols), pd.DataFrame(fish)
     S = []
     T = pd.DataFrame(rows)
+    if "P_control" in T:
+        warn_draws_each(T, T.n_controls[T.P_control.notna()], "split families against halves of two families")
     for k in cols:
         s, o = X[X.test == "split"][k], X[X.test == "leave one out"][k]
         m = T[f"mean_LLR_{k}"].dropna() if f"mean_LLR_{k}" in T else pd.Series(dtype=float)
@@ -278,6 +280,12 @@ def null_columns(null, obs, c):
     if len(v) < c["min_null"]:
         return dict(null_n=len(v), null_state=f"NOT_ASSESSED {{{len(v)} null draws, at least {c['min_null']} needed}}")
     return dict(null_n=len(v), null_mean=v.mean(), null_sd=v.std(ddof=1), null_min=v.min(), null_max=v.max(), P_null_ge=tail_p(v, obs), P_null_le=tail_p(v, obs, "le"), P_smallest_attainable=1 / (1 + len(v)), null_state="COMPUTED")
+
+
+def few_null(T, what, limit):
+    """warning for the rows of T whose null is too small for P < 0.05; a null under the set limit holds every item there is"""
+    if "P_null_ge" in T:
+        warn_draws_each(T, T.null_n[T.P_null_ge.notna()], what, 0.05 * STRICT, limit=limit)
 
 
 def topology(L, path, chains, c, rng):
@@ -441,6 +449,8 @@ def write_heldout(run):
             o.append(t)
     if todo:
         A, B, C, D, E = (pd.concat(o, ignore_index=True) for o in out)
+        few_null(B, "contrasts of a path against pseudo-chains", c["n_pseudo_chains"])
+        few_null(D, "withheld family against pseudo-chains", c["n_pseudo_chains"])
         put(A, "topology_scores_per_fish.tsv", "Each fish of a path withheld in turn: mean natural-log probability of its genotypes per locus, and accuracy of the most probable genotype, under isolated families, one direct edge, M_same and M_chain.", "heldout.topology")
         put(B, "topology_contrasts.tsv", "Differences of the scores (positive = the first model predicts better), 95 % interval from a bootstrap over chromosomes, beside matched pseudo-chains of unlinked families. slot_call needs the interval on one side of zero and P < 0.05 against the pseudo-chains (rule new in BroodLink).", "heldout.topology")
         put(C, "topology_pseudo_chains.tsv", "Every pseudo-chain of the null.", "heldout.topology")
@@ -451,6 +461,7 @@ def write_heldout(run):
     k = links[links.status.isin(c["edge_status"]) & (links.min_n.astype(int) >= c["edge_min_family_size"])]
     E, N = one_edge_out(L, [(str(a), str(b), s) for a, b, s in zip(k.unit_a, k.unit_b, k.status)], linked, c, np.random.default_rng([run.seed, 21]))
     if len(E):
+        few_null(E, "links against wrong edges", 2 * c["n_wrong_edges"])
         put(E, "leave_one_edge_out.tsv", "Per link: gain in the prediction of the withheld fish of its two families when the families share one parent, against isolated families (natural log per locus, positive = the link helps); wrong edges = one family replaced by an unlinked family of the same size. Brier score: lower is better.", "heldout.links")
         put(N, "leave_one_edge_out_wrong_edges.tsv", "Every wrong edge of the null.", "heldout.links")
     layers += [(names[3], "RUN" if len(E) else "NOT_RUN", f"{len(E)} links" if len(E) else "no link of the configured status and size"), (names[4], *lay)]

@@ -17,6 +17,10 @@ Changed default (30 December 2026)
 
 New (28 December 2026)
 
+- Warning when the random draws are too few (31 December 2026). A P from random draws cannot be smaller than 1 / (draws + 1), or 2 / (draws + 1) when both directions are counted. When this smallest P is
+  too large for one test alone to pass, after the correction where there is one, a warning is printed and stands in the header of the table, in the notes of the run report or in the report of the
+  sweep, with the number of draws that is enough. It also warns when the families or groups allow too few different arrangements. No P, q, state or default changes.
+  The rule is in `broodlink/drawcheck.py`, the same file in every tool of the suite.
 - `broodlink mito`, `--mito` and the folder `mitochondria/` (30 December 2026): mitochondrial type of every fish and family; for two linked families, whether the shared parent can be the
   mother (different types: no; the same rare type: favoured, with a probability); fish with another mother than their family; figure 25. Input: VCF, read counts, aligned FASTA or given types.
 - Example data: `tests/data/mito_counts.tsv` with planted mothers; the full example run draws the figure of the mitochondrial types too.

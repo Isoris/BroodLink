@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, maturity, audit, barcode, concordance, families, family_effect, inversions, network, nomination, opposite, qc, relatedness
-from .io import (InputError, MarkerSet, detail, expand, join_chromosome_files, log, read_beagle, read_depth, read_fai, read_haplotypes,
+from .io import (InputError, MarkerSet, detail, expand, join_chromosome_files, log, warn_draws, STRICT, read_beagle, read_depth, read_fai, read_haplotypes,
                  read_intervals_bed, read_relatedness, read_samples, read_variants, sniff, write_tsv)
 from .mask import apply_mask, build_mask
 
@@ -128,6 +128,7 @@ class Run:
     def put(self, step, key, df, fname, description):
         self.t.setdefault(step, {})[key] = df
         self.files.setdefault(step, {})[key] = (fname, description)
+        self.notes += [x for x in df.attrs.get("warnings", []) if x not in self.notes]
         mat = maturity.of_table(step, key)
         write_tsv(df, os.path.join(self.out, FOLDER[step], fname), self.header(description) + ([mat] if mat else []))
 
@@ -535,6 +536,7 @@ class Run:
         nm = self.s["relatedness"].get("n_markers_nomination_half") or self.s["relatedness"].get("n_markers") or np.nan
         nom = nomination.nominate(R, unit_of, cfg, self.seed, marker_class=cls, n_markers=nm)
         c = cfg["nomination"]
+        warn_draws(nom, c["n_permutations"], len(nom), alpha=c["q_max"] * STRICT, what="nomination of unit pairs")
         self.put("nomination", "pairs", nom, "unit_pair_nomination.tsv", "Every pair of units: sizes, cross-unit pairs, pairs at second-degree kinship or closer, their fraction, permutation P, Benjamini-Hochberg q, nominated (screening only).")
         summ = {"n_units": int(len(set(unit_of.values()))), "n_unit_pairs": int(len(nom)), "n_nominated": int(nom.nominated.sum()),
                 "n_nominated_family_pairs": int((nom.nominated & (nom.unassigned_sides == 0)).sum()),
@@ -894,9 +896,13 @@ class Run:
                 if d is not None:
                     parts.append(d)
         T = pd.DataFrame(rows)
+        for r in rows:
+            warn_draws(T, self.cfg["family_effect"]["n_permutations"], r["n_tested"], what=f"family effect, {r['marker_set']} ({r['marker_class']})")
         self.put("family_effect", "summary", T, "family_effect_summary.tsv", "Per marker class: number of markers tested, median eta squared (variance explained by family), median of the per-marker null medians (family labels permuted), share above the null median / 95th percentile / every permutation, Benjamini-Hochberg count.")
         if parts:
-            self.put("family_effect", "per_marker", pd.concat(parts, ignore_index=True), "family_effect_per_marker.tsv", "Per marker: observed eta squared, null median, null 95th percentile, null maximum, empirical P.")
+            per = pd.concat(parts, ignore_index=True)
+            per.attrs = dict(T.attrs)
+            self.put("family_effect", "per_marker", per, "family_effect_per_marker.tsv", "Per marker: observed eta squared, null median, null 95th percentile, null maximum, empirical P.")
         ok = T[T.n_tested > 0] if len(T) else T
         summ = {"classes": {r.marker_set: {"marker_class": r.marker_class, "n_tested": int(r.n_tested), "eta2_median": float(r.eta2_obs_median), "null_median": float(r.null_median_of_medians)} for r in ok.itertuples()} if len(ok) else {},
                 "n_permutations": self.cfg["family_effect"]["n_permutations"]}

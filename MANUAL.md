@@ -265,13 +265,15 @@ that way): `exports: {class_0_label: STD, class_2_label: INV}`.
 | `--bisnp is assumed to be the source of the supplied relatedness and is kept out of the audit` | the audit uses only markers independent of the nomination |
 | `relatedness comes from a GRM of hard-called genotypes` | no NGSrelate binary was found; families rest on kinship alone |
 | `scan not run` / `candidate, detected automatically, not validated` | intervals found by the scan are leads, not validated intervals |
+| `WARNING: too few random draws` | with this number of permutations or controls no single test can pass, however strong its effect; "nothing significant" then does not show that there is no effect. Use the number of draws in the message (`nomination` with 20,000 draws: above 1,000 tests) |
+| `WARNING: the groups allow only N different arrangements` | the same, but more draws do not help: larger groups or fewer tests do |
 | `no sequence to design primers on` | the SV VCF has no `CONSENSUS` field and no `--reference` was given |
 | `the structural-haplotype genotypes carry no interval coordinates` | give the intervals with `--inversions` |
 
 ## 8. Tests
 
 ```bash
-pip install pytest && pytest                 # default suite, 159 tests
+pip install pytest && pytest                 # default suite, 207 tests
 pytest -m slow                               # 21 tests that need the full example run with every figure (about ten minutes)
 pytest -m "slow or not slow"                 # everything
 pytest tests/test_units.py                   # under a minute

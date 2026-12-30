@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from . import drawcheck
+
 GT_CODE = {"0/0": 0, "0|0": 0, "0/1": 1, "0|1": 1, "1|0": 1, "1/0": 1, "1/1": 2, "1|1": 2}
 SV_CLASSES = ("DEL", "DUP", "INV", "INS")
 
@@ -675,9 +677,40 @@ def read_depth(path):
     return out
 
 
+STRICT = 1 - 1e-6                    # for a test that needs P < alpha: a P equal to alpha does not pass
+
+
+def warn_draws(to, draws, tests, distinct=None, **kw):
+    """drawcheck.warn: to the log, and kept in `to` (a list, or a table: write_tsv puts it in the header lines). -> its text"""
+    t = drawcheck.warn(draws, tests, distinct=min(distinct, 10 ** 18) if distinct else None, out=log, **kw)
+    if t:
+        if isinstance(to, list):
+            to.append(t)
+        else:
+            to.attrs["warnings"] = [x for x in to.attrs.get("warnings", []) if x != t] + [t]
+    return t
+
+
+def warn_draws_each(to, draws, what, alpha=0.05, tail_count=1, limit=None, distinct=None):
+    """tests that stand alone (no correction), each with its own number of draws: a warning for those that can never pass, with their number.
+    limit: the set number of draws; a test with fewer has used every item there is, so more draws do not exist. distinct: arrangements per test"""
+    draws = [int(d) for d in draws]
+    if distinct is None:
+        distinct = [d + 1 if limit is not None and d < limit else None for d in draws]
+    few = {"too_few_draws": [], "too_few_arrangements": []}
+    for d, k in zip(draws, distinct):
+        s = drawcheck.check(d, 1, alpha, tail_count, min(k, 10 ** 18) if k else None, corrected=False)["state"]
+        if s in few:
+            few[s].append((d, k))
+    for s, v in few.items():
+        if v:
+            warn_draws(to, [d for d, _ in v], len(v), min(k for _, k in v) if s == "too_few_arrangements" else None, alpha=alpha, tail_count=tail_count,
+                       corrected=False, what=what if len(draws) == 1 else f"{what} ({len(v)} of {len(draws)} tests)")
+
+
 def write_tsv(df, path, header_lines=()):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        for h in header_lines:
+        for h in list(header_lines) + df.attrs.get("warnings", []):
             fh.write(f"# {h}\n")
         df.to_csv(fh, sep="\t", index=False, lineterminator="\n", float_format="%.6g")

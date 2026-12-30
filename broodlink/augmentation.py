@@ -39,6 +39,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from .io import warn_draws_each
+
 DEFAULT = {"k_sweep": [1, 2, 3], "delta_sweep": [0.6, 0.8, 0.9], "n_permutations": 500, "af_min": 0.02, "af_max": 0.98}
 STATE = {"0/0": 0, "0/1": 1, "1/1": 2}
 EVID = ["none", "class 0", "class 2", "class 0 + class 2"]
@@ -243,6 +245,7 @@ def augment(B, T, sv_sets, members, junctions, cfg, seed, coords=None):
                                 "null_mean": float(nl.mean()) if len(nl) else np.nan,
                                 "p_perm": float((1 + (nl >= o).sum()) / (len(nl) + 1)) if n_h and len(nl) else np.nan, "n_permutations": nperm})
     EV = pd.DataFrame(ev_rows, columns=EV_COLS); SW = pd.DataFrame(sw_rows, columns=SW_COLS)
+    warn_draws_each(SW, SW.n_permutations[SW.p_perm.notna()], "permutation P of the evidence sweep")
     # ---- super barcode: the links of a junction family vote (deletion evidence when there is a deletion input)
     vote_set = "DEL" if "DEL" in per else uses[0][0]
     by_fams = {frozenset((lk["a"], lk["b"])): lk for lk in sup_links}

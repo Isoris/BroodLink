@@ -29,6 +29,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .io import STRICT, warn_draws
 from .network import _fkey
 
 # thresholds of the original scripts; cfg["deletion_paths"] overrides them
@@ -315,6 +316,8 @@ def run(ms, members, family_units, sizes, E, links, junction, cfg, max_chains=No
          "markers": pd.concat(mk, ignore_index=True) if mk else pd.DataFrame(columns=["block", "family", "chrom", "pos", "end", "expected_cross", "drawn"]),
          "sharing": chrom_sharing(ctx, E, L, cfg)}
     S = T["sharing"]
+    if len(T["blocks"]):
+        warn_draws(T["blocks"], p["fit_draws"], 1, alpha=p["fit_p_min"] * STRICT, corrected=False, what="Mendelian-fit P that leaves deletions out")
     summ = {"chromosome_shown": None if chrom is None else str(chrom), "chromosome_rule": "the chromosome with the most deletions", "n_chains": n_chains, "n_chain_blocks": len(chains), "n_link_blocks": int(len(L)),
             "n_links_with_sharing_per_chromosome": int(S.drop_duplicates(["unit_a", "unit_b"]).shape[0]) if len(S) else 0,
             "n_cells_above_null_median": int((S.observed > S.null_median).sum()) if len(S) else 0, "n_cells_above_null_p95": int((S.observed > S.null_p95).sum()) if len(S) else 0,

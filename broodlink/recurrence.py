@@ -23,6 +23,8 @@ import itertools
 import numpy as np
 import pandas as pd
 
+from .io import STRICT, warn_draws_each
+
 DEFAULT = {"af_min": 0.01, "af_max": 0.10, "min_call_rate": 0.80, "n_null_max": 200, "p_max": 0.05}
 COLS = ["junction", "partner_1", "partner_2", "n_partners_of_junction", "n_rare_deletions", "n_individuals_junction", "n_informative_deletions",
         "slot1_partner_1", "slot2_partner_1", "slot1_partner_2", "slot2_partner_2", "same_slot_favoured", "statistic", "null_mean", "null_max",
@@ -115,5 +117,8 @@ def run(ms, members, junctions, cfg, seed):
             rows.append(r)
     T = pd.DataFrame(rows, columns=COLS)
     ok = T[T.verdict != "not tested"] if len(T) else T
+    if len(ok):
+        c = settings(cfg)
+        warn_draws_each(T, ok.n_null, "recurrence test of the junction families", c["p_max"] * STRICT, limit=c["n_null_max"])
     return T, {"ran": bool(len(ok)), "n_junctions_tested": int(len(ok)), "n_candidate": int((ok.verdict == "candidate").sum()) if len(ok) else 0,
                "settings": settings(cfg), "why": "" if len(ok) else ("no deletion input" if ms is None else"no junction family with two supported links, or too few rare deletions")}

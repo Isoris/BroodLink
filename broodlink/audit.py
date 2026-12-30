@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .io import allele_freq, detail
+from .io import allele_freq, detail, warn_draws_each
 
 SV_LIKE = ("DEL", "DUP", "INS", "INV", "SV")
 
@@ -129,7 +129,7 @@ def run_audit(nom, unit_of, audit_sets, cfg, seed, single_input=False):
     E = E.merge(st, on=["unit_a", "unit_b"], how="left")
     E["gate1"] = np.where(E.LLR_one.notna(), (E.LLR_one > 0) & (E.LLR_both < 0), np.nan)
     g2sets = [m for m in audit_sets if m.klass in SV_LIKE]
-    sup_cols = []
+    sup_cols, warned = [], []
     for gi, m in enumerate(g2sets):
         k = m.klass if sum(x.klass == m.klass for x in g2sets) == 1 else f"{m.klass}_{gi + 1}"
         col = f"share_{k}"
@@ -140,16 +140,18 @@ def run_audit(nom, unit_of, audit_sets, cfg, seed, single_input=False):
         g1 = pool[pool.nominated & (pool.gate1 == 1)]; npool = pool[~pool.nominated]
         info = {"marker_set": m.name, "n_markers": n2, "n_gate1_pass": len(g1), "n_null_pool": len(npool)}
         if len(g1) and len(npool):
-            matched, pairp = [], []
+            matched, pairp, nn = [], [], []
             for r in g1.itertuples():
                 d = (npool.LLR_one - r.LLR_one).abs().sort_values(kind="stable").index[:a["k_match"]]
-                v = npool.loc[d, col].to_numpy(); matched.extend(v.tolist())
+                v = npool.loc[d, col].to_numpy(); matched.extend(v.tolist()); nn.append(len(v))
                 pairp.append((1 + (v >= getattr(r, col)).sum()) / (1 + len(v)))
             matched = np.array(matched); obs = g1[col].to_numpy(); omed = float(np.median(obs))
             info.update({"threshold_median_of_gate1_pass": omed, "null_median": float(np.median(matched)),
                          "n_null_values": len(matched), "p_one_sided": float((1 + (matched >= omed).sum()) / (1 + len(matched))),
                          "null_p99": float(np.quantile(matched, 0.99))})
             E.loc[g1.index, f"pairP_{k}"] = pairp
+            warn_draws_each(warned, nn, f"Gate 2, P per pair, {k}", limit=a["k_match"])
+            warn_draws_each(warned, [len(matched)], f"Gate 2, P of the median, {k}", limit=a["k_match"] * len(g1))
             E[f"above_median_{k}"] = (E[col] > omed) & E.nominated & (E.gate1 == 1) & isfam
             E[f"above_null_p99_{k}"] = (E[col] > info["null_p99"]) & E.nominated & (E.gate1 == 1) & isfam
             sup_cols.append((k, f"above_median_{k}"))
@@ -174,6 +176,7 @@ def run_audit(nom, unit_of, audit_sets, cfg, seed, single_input=False):
     E["link_class"] = [klass(r) for r in E.itertuples()]
     if not g2sets:
         summ["gate2_note"] = "no structural-variant class in the audit set: Gate 2 not run, links can reach 'Gate-1 only' at most"
+    E.attrs = {"warnings": warned} if warned else {}
     return E, summ
 
 
