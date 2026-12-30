@@ -62,7 +62,7 @@ def _result_line(step, s):
             ks = [k for k in s if "component" in k or "latent" in k or "kept" in k]
             return "; ".join(f"{k.replace('_', ' ')}: {s[k]}" for k in ks if not isinstance(s[k], (dict, list)))[:300] or "built"
         if step == "haplotypes":
-            r = f"{g('n_intervals_genotyped', 0)} intervals genotyped ({g('n_high_confidence', 0)} high confidence, {g('n_candidate', 0)} candidate); {g('n_barcode_intervals', 0)} used for the barcode"
+            r = f"{g('n_intervals_genotyped', 0)} intervals genotyped ({g('n_all_criteria', 0)} meet all five criteria, {g('n_candidate', 0)} do not; {g('n_used_in_tests', 0)} used); {g('n_barcode_intervals', 0)} used for the barcode"
             if g("scan_ran"):
                 r += f"; scan: {g('n_scan_candidates', 0)} candidate intervals"
             return r
@@ -685,13 +685,12 @@ class Run:
         final, info = {}, {}
         if self.intervals is not None:
             for r in S[S.source.str.startswith("supplied")].itertuples():
-                if r.interval in geno and (c["barcode_min_tier"] == "all" or r.tier == "high_confidence"):
+                if r.interval in geno:
                     final[r.interval] = geno[r.interval]
                     info[r.interval] = {"source": "supplied interval, genotyped by local PCA", "tier": r.tier, "label": "", "markers": r.genotyped_from}
         elif len(S):
-            crit = c["barcode_scan_criteria"]
             for r in S.itertuples():
-                if r.interval in geno_scan and all(getattr(r, "pass_" + k, "fail") == "pass" for k in crit):
+                if r.interval in geno_scan:
                     final[r.interval] = geno_scan[r.interval]
                     info[r.interval] = {"source": "scan", "tier": r.tier, "label": inversions.SCAN_LABEL, "markers": r.genotyped_from}
         if self.hap_given is not None:
@@ -708,6 +707,8 @@ class Run:
                 info[name] = {"source": "supplied genotypes (--haplotypes)", "tier": "", "label": "", "markers": "supplied"}
             gone = []                                           # the same inversion found again by the scan would count twice
             for name in [k for k in final if info[k]["source"] == "scan"]:
+                if not all(str(S.loc[S.interval == name, "pass_" + k].iloc[0]) == "pass" for k in c["barcode_scan_criteria"]):
+                    continue
                 for h in self.hap_given.ids:
                     both = (final[name] >= 0) & (final[h] >= 0)
                     x, y = final[name][both].astype(float), final[h][both].astype(float)
@@ -720,7 +721,32 @@ class Run:
             if conc and len(S):
                 S["concordance_with_supplied_genotypes"] = S.interval.map(conc)
                 summ["median_concordance_with_supplied_genotypes"] = float(np.median(list(conc.values())))
+        # ---- one choice for every later step: comparisons of arrangements, barcode, family effect, markers, crosses
+        SEL, rule = inversions.select_intervals(S, [str(x) for x in self.hap_given.ids] if self.hap_given is not None else [], cfg)
+        used = set(SEL.loc[SEL.used_in_tests == "yes", "interval"])
+        for name in (gone if self.hap_given is not None else []):
+            SEL.loc[SEL.interval == name, ["used_in_tests", "why"]] = ["no", "repeats a supplied interval (r2 >= 0.8)"]; used.discard(name)
+        self.interval_rule, self.no_interval_reason = rule, ""
+        every = {n: final[n] for n in final}; info_all = {k: dict(v) for k, v in info.items()}
+        for n, v in {**geno_scan, **geno}.items():
+            r = S[S.interval == n].iloc[0]
+            if n not in every and not (r.source == "scan" and self.intervals is not None):      # beside supplied intervals the scan is a comparison only
+                every[n] = v
+                info_all[n] = {"source": "scan" if r.source == "scan" else "supplied interval, genotyped by local PCA", "tier": r.tier, "label": inversions.SCAN_LABEL if r.source == "scan" else "", "markers": r.genotyped_from}
+        final = {k: v for k, v in final.items() if k in used}; info = {k: v for k, v in info.items() if k in used}
+        if rule.startswith("old_"):                               # older configs: tables and exports as in the older versions
+            every, info_all = dict(final), dict(info)
         names = list(final)
+        if len(SEL):
+            left = SEL[SEL.used_in_tests == "no"]
+            summ["notes"].append(f"{len(names)} of {len(SEL)} intervals are used in the comparisons (rule: {rule}); reasons: 06_structural_haplotypes/interval_selection.tsv"
+                                 + (". Left out: " + ", ".join(left.interval.astype(str)[:12]) + (f" and {len(left) - 12} more" if len(left) > 12 else "") if len(left) else ""))
+            if not names:
+                self.no_interval_reason = inversions.none_used_message(SEL, rule, cfg); summ["notes"].append("WARNING: " + self.no_interval_reason)
+            S = S.merge(SEL[["interval", "used_in_tests", "why"]].rename(columns={"why": "used_why"}), on="interval", how="left") if len(S) else S
+        self.put("haplotypes", "selection", SEL, "interval_selection.tsv", f"Which intervals the comparisons use, and why (inversions.use_tier; rule of this run: {rule}). The five criteria show clear groups of individuals; they do not show that the interval is an inversion.")
+        self.put("haplotypes", "genotypes_all", pd.DataFrame({"individual": A, **every}), "structural_haplotype_genotypes_all.tsv", "Individuals x intervals genotype matrix of every interval with karyotypes, used in the comparisons or not (0 / 1 / 2, -1 missing).")
+        self.t["haplotypes"]["interval_info_all"] = pd.DataFrame([{"interval": k, **v} for k, v in info_all.items()], columns=["interval", "source", "tier", "label", "markers"])
         W = pd.DataFrame({"individual": A, **{n: final[n] for n in names}})
         self.put("haplotypes", "summary", S, "structural_haplotypes.tsv", "One row per interval (supplied or found by the scan): markers used, cluster sizes, the five criteria, tier. Genotype labels 0 / 2 are the two homokaryotype clusters (0 = the more frequent); they carry no ancestral meaning. Intervals found by the scan are candidates, detected automatically, not validated.")
         self.put("haplotypes", "per_individual", I, "structural_haplotype_calls_long.tsv", "One row per interval, marker type and individual: genotype (-1 = ambiguous, set to missing), forced genotype, posterior, PC1, PC2, heterozygosity inside the interval.")
@@ -732,12 +758,13 @@ class Run:
         allint = pd.concat([S[["interval", "chrom", "start", "end"]]] + ([pd.DataFrame({"interval": self.hap_given.ids, "chrom": self.hap_given.chrom, "start": self.hap_given.pos, "end": self.hap_given.end})] if self.hap_given is not None else []),
                            ignore_index=True).drop_duplicates("interval") if len(S) or self.hap_given is not None else pd.DataFrame(columns=["interval", "chrom", "start", "end"])
         allint = allint[allint.end.astype(int) > 0] if len(allint) else allint
+        allint = allint[allint.interval.astype(str).isin(used)] if len(allint) and not inversions.describes_all(rule) else allint
         if len(allint) and sv_sets:
             TG = inversions.tag_variants(allint, gl, A, sv_sets, cfg)
             self.put("haplotypes", "tags", TG, "arrangement_tag_variants.tsv", "Deletions / duplications whose carrier frequency differs between the two homokaryotype classes by at least the configured difference; fully_private = carried by every called individual of one class and none of the other.")
             summ["n_tag_variants"] = int(len(TG)); summ["n_tag_variants_fully_private"] = int(TG.fully_private.sum()) if len(TG) else 0
         if len(I) and len(S):
-            SC, SA = inversions.subclusters(S[S.tier != "not genotyped"], I, dels, cfg, self.seed)
+            SC, SA = inversions.subclusters(S[(S.tier != "not genotyped") & (inversions.describes_all(rule) | (S.used_in_tests == "yes"))], I, dels, cfg, self.seed)
             self.put("haplotypes", "subclusters", SC, "haplotype_subclusters.tsv", "Sub-clusters inside each genotype class (Gaussian mixture on PC1 and PC2) and whether deletion dosage supports each split (label-permutation null).")
             self.put("haplotypes", "subcluster_assignments", SA, "haplotype_subcluster_assignments.tsv", "Sub-cluster of every individual, per interval and genotype class.")
             if len(SC) and "split_supported_by_deletions" in SC:
@@ -745,7 +772,7 @@ class Run:
                 summ["n_classes_split"] = int(len(sp)); summ["n_splits_supported_by_deletions"] = int((sp.split_supported_by_deletions == True).sum())  # noqa: E712
         g_ok = S[S.tier != "not genotyped"] if len(S) else S
         summ.update({"n_intervals_supplied": 0 if self.intervals is None else int(len(self.intervals)), "n_intervals_genotyped": int(len(g_ok)),
-                     "n_high_confidence": int((g_ok.tier == "high_confidence").sum()) if len(g_ok) else 0,
+                     "n_all_criteria": int((g_ok.tier == "all_criteria").sum()) if len(g_ok) else 0, "n_used_in_tests": len(names), "interval_rule": rule,
                      "n_candidate": int((g_ok.tier == "candidate").sum()) if len(g_ok) else 0,
                      "n_barcode_intervals": len(names), "genotyped_from": sorted(set(g_ok.genotyped_from)) if len(g_ok) else [],
                      "haplotypes_supplied": self.hap_given is not None})
@@ -812,7 +839,7 @@ class Run:
         hap, info = self.hap_set()
         links_t = self.t.get("network", {}).get("links")
         if hap is None:
-            self.status("barcode", "no", "", "skipped", "no structural-haplotype genotypes (give --haplotypes or --inversions, or let the scan find intervals)")
+            self.status("barcode", "no", "", "skipped", getattr(self, "no_interval_reason", "") or "no structural-haplotype genotypes (give --haplotypes or --inversions, or let the scan find intervals)")
             self.finish("barcode", {"n_states": 0}, t0); return
         if links_t is None or not len(links_t):
             self.status("barcode", "no", "", "skipped", "no link between families")

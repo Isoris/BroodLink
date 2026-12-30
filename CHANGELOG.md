@@ -4,6 +4,17 @@
 
 Review of 8 December 2026 against the use of BroodLink in the hatchery manuscript.
 
+Changed default (30 December 2026)
+
+- The comparisons use the intervals of large structural haplotypes that meet all five criteria. Before, they used all supplied intervals and all
+  scan intervals that met two criteria. `inversions.use_tier` / `--use-tier` (`all_criteria`, `all`) and `inversions.use_list` / `--use-intervals FILE` change it;
+  a configuration with the old name `barcode_min_tier` gives the old result. Every interval stays in the tables and exports with
+  `used_in_tests` and the reason (`interval_selection.tsv`). When no interval is left, the step stops with the reason; there is no silent change to all intervals.
+- The tier `high_confidence` is now called `all_criteria`: it shows clear groups of fish, not an inversion.
+- To repeat older numbers: `--use-tier all`.
+- `broodlink plan` stops with the reason when no interval can be used. This happens with deletions only and few unrelated fish (concordance cannot be
+  calculated), and in cohorts without families (the family criterion cannot be passed). Before, it would have ended without its page.
+
 New (28 December 2026)
 
 - `broodlink mito`, `--mito` and the folder `mitochondria/` (30 December 2026): mitochondrial type of every fish and family; for two linked families, whether the shared parent can be the

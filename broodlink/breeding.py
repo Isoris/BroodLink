@@ -259,7 +259,7 @@ def write_breeding(run):
     W, R = run.t.get("haplotypes", {}).get("genotypes"), run.t.get("relatedness", {}).get("pairs")
     if W is None or W.shape[1] < 2 or R is None or not len(R):
         layers.append(("crossing plan", "NOT_RUN", "see crossing"))
-        layers.append(("crossing", "NOT_RUN", "no structural-haplotype genotypes (--inversions or --haplotypes)" if R is not None and len(R) else "no relatedness table"))
+        layers.append(("crossing", "NOT_RUN", (getattr(run, "no_interval_reason", "") or "no structural-haplotype genotypes (--inversions or --haplotypes)") if R is not None and len(R) else "no relatedness table"))
     else:
         names = [x for x in W.columns if x != "individual"]
         K = W.set_index(W.individual.astype(str))[names].reindex(fish).apply(pd.to_numeric, errors="coerce").to_numpy(float)

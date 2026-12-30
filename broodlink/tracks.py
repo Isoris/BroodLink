@@ -28,15 +28,15 @@ def write_tracks(run):
             b.write('track name="structural_haplotypes" description="BroodLink structural haplotypes (candidates unless supplied)" itemRgb="On"\n')
             for r in S.itertuples():
                 scan = str(r.source) == "scan"
-                at = {"ID": r.interval, "Name": r.interval, "interval_source": r.source, "tier": r.tier, "genotyped_from": getattr(r, "genotyped_from", ""),
+                at = {"ID": r.interval, "Name": r.interval, "interval_source": r.source, "tier": r.tier, "used_in_tests": getattr(r, "used_in_tests", ""), "genotyped_from": getattr(r, "genotyped_from", ""),
                       "n_markers": getattr(r, "n_markers", ""), "n_0": getattr(r, "n_0", ""), "n_1": getattr(r, "n_1", ""), "n_2": getattr(r, "n_2", ""),
                       "minor_arrangement_frequency": f"{getattr(r, 'minor_arrangement_frequency', float('nan')):.4f}",
                       "Note": "candidate, detected automatically, not validated" if scan else ""}
                 g.write(f"{r.chrom}\tBroodLink\tstructural_haplotype\t{int(r.start) + 1}\t{int(r.end)}\t.\t.\t.\t{_attr(at)}\n")
-                rgb = "150,150,150" if scan else ("0,114,178" if r.tier == "high_confidence" else "230,159,0")
+                rgb = "150,150,150" if scan else ("0,114,178" if r.tier == "all_criteria" else "230,159,0")
                 b.write(f"{r.chrom}\t{int(r.start)}\t{int(r.end)}\t{r.interval}\t0\t.\t{int(r.start)}\t{int(r.end)}\t{rgb}\n")
         made += [("structural_haplotypes.gff3", "intervals genotyped by local PCA; attributes: source, tier, markers, cluster sizes, minor-arrangement frequency"),
-                 ("structural_haplotypes.bed", "the same intervals; blue = high confidence, orange = candidate (supplied interval), grey = found by the scan")]
+                 ("structural_haplotypes.bed", "the same intervals; blue = all five criteria met, orange = not all met (supplied interval), grey = found by the scan")]
     T = run.t.get("haplotypes", {}).get("tags")
     if T is not None and len(T):
         with open(os.path.join(d, "arrangement_tag_variants.gff3"), "w", encoding="utf-8", newline="\n") as g, \

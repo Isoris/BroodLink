@@ -92,7 +92,9 @@ inversions:
     min_minor_copies: 5
     eta2_null_quantile: 0.95
     eta2_permutations: 200
-  barcode_min_tier: all
+  use_tier: all_criteria # intervals used in the comparisons: all_criteria | all | list
+  use_list: null # for use_tier: list: file with one interval name per line, or a list
+  barcode_min_tier: null # old name of use_tier (all | high_confidence)
   barcode_scan_criteria:
   - separation
   - heterozygote_excess

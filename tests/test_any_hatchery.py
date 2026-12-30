@@ -45,7 +45,7 @@ def no_family(tmp_path_factory, truth, quick_cfg):
     (d / "iv.bed").write_text("".join("\t".join(l.split("\t")[:3]).strip() + "\tinversion\n" for l in open(F["bed"]) if l.strip()), encoding="utf-8")
     vcf = cut_vcf(F["sv"], d / "sv.vcf.gz", fish, new)
     out = str(d / "out")
-    main(["run", "--relatedness", str(d / "rel.tsv"), "--gt", vcf, "--inversions", str(d / "iv.bed"), "--genome", F["fai"], "--config", quick_cfg, "--out", out])
+    main(["run", "--relatedness", str(d / "rel.tsv"), "--gt", vcf, "--inversions", str(d / "iv.bed"), "--genome", F["fai"], "--config", quick_cfg, "--out", out, "--use-tier", "all"])      # no families: no interval can pass the family criterion
     return out, new
 
 

@@ -85,7 +85,7 @@ unplugged):
 ```
 broodlink run --bisnp <folder of Beagle files> --samples <sample order file> \
     --haplotypes <karyotype table> --inversions <intervals.bed> \
-    --config <local config with genotypes.bisnp_step: 3 and the excluded samples> --out out_bisnp_only
+    --use-tier all --config <local config with genotypes.bisnp_step: 3 and the excluded samples> --out out_bisnp_only
 ```
 
 ## 3. The GRM benchmark of the original project (quoted, not rerun)

@@ -101,8 +101,13 @@ def test_any_usable_marker_gives_the_first_priority():
     assert diversity.priority(np.array([[0] * 18 + [1, 2]], float).T, ["a"], np.arange(20), {"a": "insertion"}).priority[0].startswith("P1")
 
 
+def test_plan_without_a_usable_interval_says_why(tmp_path):
+    with pytest.raises(SystemExit, match="no crossing page was written.*concordance needs at least 30 unrelated.*--use-tier all"):
+        main(["plan", "--gt", "tests/data/sv.vcf.gz", "--inversions", "tests/data/inversions.bed", "--kinship", "tests/data/relatedness.tsv", "--permutations", "200", "--no-figures", "-q", "--out", str(tmp_path / "o")])
+
+
 def test_options_reach_the_full_run(tmp_path):
     main(["plan", "--gt", "tests/data/sv.vcf.gz", "--inversions", "tests/data/inversions.bed", "--kinship", "tests/data/relatedness.tsv", "--kin-max", "0.02", "--title", "My fish", "--type-names", "old", "new",
-          "--permutations", "200", "--no-figures", "-q", "--out", str(tmp_path / "o")])
+          "--permutations", "200", "--no-figures", "-q", "--out", str(tmp_path / "o"), "--use-tier", "all"])      # deletions only: concordance cannot be calculated
     p, d = read(str(tmp_path / "o"), "breeding/all_pairs.tsv"), page_data(tmp_path / "o" / "START_HERE.html")
     assert p[p.allowed].expected_inbreeding.max() < .02 and (d["kin"], d["title"], d["labels"]) == (.02, "My fish", ["old", "new"])

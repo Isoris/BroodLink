@@ -24,6 +24,8 @@ def add_inputs(p):
     g.add_argument("--threads", type=int, metavar="N", help="threads for NGSrelate (default: all cores)")
     g.add_argument("--haplotypes", metavar="FILE", help="structural-haplotype genotypes per individual (interval id, 0/1/2), for the barcode; overrides pipeline calls for the intervals it covers")
     g.add_argument("--inversions", metavar="BED", help="intervals of large structural haplotypes to genotype by local PCA (chrom, start, end, name)")
+    g.add_argument("--use-tier", choices=["all_criteria", "all", "list"], help="intervals used in the comparisons (default: config inversions.use_tier = all_criteria, the intervals that meet all five criteria); every interval stays in the tables and exports")
+    g.add_argument("--use-intervals", metavar="FILE", help="use exactly these intervals in the comparisons: one name per line (sets --use-tier list)")
     g.add_argument("--no-inversion-scan", action="store_true", help="do not scan for large structural haplotypes (the scan is on by default when variants are given)")
     g.add_argument("--mask", action="append", metavar="FILE", help="callable regions to KEEP (BED) or a soft-masked FASTA (uppercase = callable); several masks are intersected")
     g.add_argument("--mask-exclude", action="append", metavar="FILE", help="regions to drop (BED)")
@@ -94,6 +96,13 @@ def build_parser():
 
 def make_cfg(a):
     cfg = load_config(getattr(a, "config", None))
+    if getattr(a, "use_intervals", None) and getattr(a, "use_tier", None) in ("all", "all_criteria"):
+        raise SystemExit("ERROR: --use-intervals gives a list; leave out --use-tier or set it to list")
+    if getattr(a, "use_tier", None) or getattr(a, "use_intervals", None):
+        c = cfg["inversions"]; c["barcode_min_tier"] = None; c["use_tier"] = "list" if a.use_intervals else a.use_tier
+        c["use_list"] = a.use_intervals or (c["use_list"] if c["use_tier"] == "list" else None)
+    from .inversions import selection_rule
+    selection_rule(cfg)                                          # a wrong setting stops here, not after an hour
     if getattr(a, "seed", None) is not None:
         cfg["seed"] = a.seed
     if getattr(a, "permutations", None):
@@ -115,6 +124,7 @@ def main(argv=None):
         from .mito import main as run_mito
         run_mito(a); return 0
     from .io import set_verbosity
+    want_page = a.cmd == "plan"
     if a.cmd == "plan":
         from . import plan
         if a.karyotypes or a.bands or (a.genotypes and a.markers):
@@ -172,6 +182,8 @@ def main(argv=None):
         run.execute(compute=[STEP_CMD[a.cmd]])
         run.note(f"only step {FOLDER[STEP_CMD[a.cmd]]} was re-run; later steps were read from their existing tables and may be out of date")
     write_all(run, figures=not a.no_figures)
+    if want_page and getattr(run, "no_interval_reason", ""):       # a plan without arrangements: say so, never end in silence
+        raise SystemExit("broodlink plan: no crossing page was written: " + run.no_interval_reason)
     return 0
 
 

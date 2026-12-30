@@ -498,7 +498,7 @@ def write_arrangements(run):
         write_tsv(df, os.path.join(d, name + ".tsv"), run.header(desc) + [f"maturity: {lab} {why}"])
         made.append((name, desc, len(df)))
     if W is None or W.shape[1] < 2:
-        layers.append(("all", "NOT_RUN", "no structural-haplotype genotypes (--inversions or --haplotypes)"))
+        layers.append(("all", "NOT_RUN", getattr(run, "no_interval_reason", "") or "no structural-haplotype genotypes (--inversions or --haplotypes)"))
     else:
         M = run.t["families"]["membership"]
         F = run.t["families"]["families"]
@@ -517,9 +517,11 @@ def write_arrangements(run):
             sizes = {ch: max(int(run.genome.get(ch, 0)), int(ms.pos[ms.chrom == ch].max())) for ch in pd.unique(ms.chrom)}
             g = {n: np.where(np.isnan(K[:, k]), -1, K[:, k]).astype(int) for k, n in enumerate(names)}
             D, Q, Z, P, E = diversity(ms, g, fish, family, co, sizes, run.mask, run.cfg, run.seed, whole, list(run.interval_coords().values()))
+            sel = run.t["haplotypes"].get("selection")
+            left = {str(a): b for a, u, b in zip(sel.interval, sel.used_in_tests, sel.why) if u == "no" and b != "no karyotypes"} if sel is not None and len(sel) else {}
             lost = [x for x in run.intervals.itertuples() if str(x.interval) not in co] if getattr(run, "intervals", None) is not None else []
             if lost:
-                D = pd.concat([D, pd.DataFrame([dict(interval=str(x.interval), chrom=x.chrom, start=x.start, end=x.end, state="NOT_ASSESSED {no karyotypes: see 06_structural_haplotypes}") for x in lost])], ignore_index=True)
+                D = pd.concat([D, pd.DataFrame([dict(interval=str(x.interval), chrom=x.chrom, start=x.start, end=x.end, state="NOT_ASSESSED {no karyotypes: see 06_structural_haplotypes}" if str(x.interval) not in left else "NOT_ASSESSED {left out by inversions.use_tier: %s}" % left[str(x.interval)]) for x in lost])], ignore_index=True)
             put(D, "diversity", f"Per interval: diversity inside the two homokaryotype classes and divergence between them, per SNP of {ms.name}, beside background, flanks, permuted labels, family-balanced draws and split SNP halves. Permuted labels ignore families: when relatives share a karyotype, read balanced_fst (one fish per family) and the control windows instead. share_certain_genotypes: genotypes the reads leave no doubt about; below the set limit theta_W and Tajima's D are withheld.", "arrangements.diversity")
             put(Q, "control_windows", "NEG-: windows of the same length outside the intervals; classes called there by the same local PCA. Compare fst of diversity.tsv with these.", "arrangements.diversity")
             put(Z, "frequency_classes", "SNPs per interval by allele frequency in the two classes; n_difference_x: SNPs whose frequencies differ by at least x.", "arrangements.diversity")
@@ -531,7 +533,7 @@ def write_arrangements(run):
         I = run.t["haplotypes"].get("per_individual")
         if S is not None and len(S) and I is not None and len(I) and "pc1" in I:
             dl = [m for m in run.sets if m.klass == "DEL"]
-            A, B, C = subcluster_tables(I, S[S.tier != "not genotyped"], min(dl, key=lambda m: (-m.n, str(m.name))) if dl else None, run.cfg, run.seed)
+            A, B, C = subcluster_tables(I, S[(S.tier != "not genotyped") & ((S.used_in_tests == "yes") if "used_in_tests" in S and not inversions.describes_all(getattr(run, "interval_rule", "")) else True)], min(dl, key=lambda m: (-m.n, str(m.name))) if dl else None, run.cfg, run.seed)
             put(A, "subcluster_merge_sweep", "Sub-clusters per homokaryotype class when clusters closer than x within-cluster SD are merged. The number depends on x: report it with x.", "arrangements.subclusters")
             put(B, "subcluster_combinations", "Pairs of a class-0 and a class-2 sub-cluster found in heterokaryotypes (deletion dosages, closest pair); realised: at least 3 fish and 10 %.", "arrangements.subclusters")
             put(C, "subcluster_combination_per_fish", "The closest pair of every heterokaryotype, with the error of the best and second-best pair.", "arrangements.subclusters")

@@ -175,6 +175,7 @@ with what each will be used for.
 | `--vcf FILE` (repeatable) | any other VCF with GT | as `--gt` |
 | `--haplotypes FILE` | genotypes 0/1/2 of large structural haplotypes per individual | barcode (overrides pipeline calls) |
 | `--inversions BED` | intervals of large structural haplotypes | genotyped by local PCA |
+| `--use-tier all_criteria\|all`, `--use-intervals FILE` | which of these intervals the comparisons use: those that meet all five criteria (default), all, or the ones named in a file (one name per line) | arrangements, PCR markers, breeding, plan, family effect, barcode |
 | `--mask FILE` (repeatable), `--mask-exclude BED` | callable regions (BED, or soft-masked FASTA) | restricts every marker class; denominator of per-base numbers |
 | `--samples FILE`, `--depth FILE_OR_DIR`, `--genome FAI` | sample list / metadata, depth, chromosome lengths | QC, sample order |
 | `--families FILE` | family labels from elsewhere | skips reconstruction (closure and membership class are still described) |
@@ -271,7 +272,7 @@ How to use the files: [MANUAL.md](MANUAL.md), section 6.
 | 3 Nomination | excess of cross-unit pairs at second-degree kinship or closer against a size-matched permutation null; BH q < 0.05 | step 2 | extracted | reproduced (90 pairs) |
 | 4 Audit | Gate 1: likelihood of one shared parent; Gate 2: sharing of inherited structural variants against matched pairs | genotypes not used for nomination | extracted | reproduced (12 audited, 11 pass, 6 supported) |
 | 5 Network | components, latent parents per size tier, two-parent slot limit; opposite homozygotes by relationship class; deletions that fit a Mendelian cross along chains of linked families, sharing per chromosome | step 3 | extracted; opposite-homozygote classes reimplemented from the original tables | reproduced |
-| 6a Structural haplotypes | local-PCA genotyping of intervals with five criteria; deletion-based genotyping; tag variants; sub-clusters | SNPs or deletions, `--inversions` | extracted | differs in part: SNP calls agree with the published calls for a median 98% of individuals per interval, at least 95% in 33 of 41 intervals, below 80% in 5; tiers equal for 40 of 41 |
+| 6a Structural haplotypes | local-PCA genotyping of intervals with five criteria; deletion-based genotyping; tag variants; sub-clusters | SNPs or deletions, `--inversions` | extracted | differs in part: SNP calls agree with the published calls for a median 98% of individuals per interval, at least 95% in 33 of 41 intervals, below 80% in 5; tiers equal for 40 of 41. **Default since 30 December 2026: the comparisons use the intervals with all five criteria met**; all intervals stay in the tables, with the reason (`interval_selection.tsv`) |
 | 6a scan | SNP scan (local PCA in windows) and deletion scan (LD in windows) | SNPs or deletions | SNP scan reimplemented from Methods; deletion scan extracted | runs; candidates are not validated; weak recovery on the original cohort from deletions alone |
 | 6b Barcode | posterior genotype of the shared parent at each structural haplotype; evidence of tag variants on that parent with a sweep and a permutation check; recurrence of a junction parent across two links; genes per interval with `--genes` | step 6a or `--haplotypes`, and links | extracted | reproduced (25 of 41 states at 0.90; recurrence statistic and null as published); the tag-variant evidence differs in part because the original tag catalogue could not be rebuilt |
 | 7 Family effect | eta squared per marker class against permuted family labels; frequency-matched SNPs as the reference level | genotypes, families | extracted | reproduced (0.585 / 0.528 / 0.602) |
@@ -414,6 +415,13 @@ size below 4 lets more pairs reach "supported". No default was tuned on these re
 - **Scan candidates are unvalidated.** On the original cohort the deletion scan alone
   overlapped 8 of the 41 published intervals and proposed 23 others. Default SNP windows (100
   SNPs) need dense data; small genomes or sparse SNPs are skipped with a note.
+- **"All five criteria met" describes the groups of fish, not the DNA.** The criteria show that the
+  fish fall into three clear groups at an interval. They do not show that the interval is an
+  inversion: in the hatchery cohort, 317 of 395 matched windows outside the intervals (80%) met them
+  too. An inversion needs its own evidence (breakpoints, assemblies, long reads).
+- **Small cohorts.** The criterion "concordance" needs at least 30 unrelated fish
+  (`inversions.min_unrelated`). With fewer, no interval can meet all five; the run then says so and
+  the comparisons are skipped. Use `--use-tier all` to use all intervals on purpose.
 - **All fish are taken as one generation,** the current one. The run warns when pairs look like parent and
   offspring; it does not sort fish into generations.
 - **Tested on two data sets.** One generation, diploid, one population. Not tested on

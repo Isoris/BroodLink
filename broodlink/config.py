@@ -67,7 +67,9 @@ DEFAULTS = {
         "ambiguous_posterior": 0.95,
         "tier": {"separation_sd": 2.0, "het_p": 0.05, "concordance": 0.90, "min_minor_copies": 5,
                  "eta2_null_quantile": 0.95, "eta2_permutations": 200},
-        "barcode_min_tier": "all",                 # supplied intervals: all | high_confidence
+        "use_tier": "all_criteria",                # intervals used in comparisons of arrangements, barcode, crosses, markers: all_criteria | all | list
+        "use_list": None,                          # for use_tier: list: a file with one interval name per line (first column), or a list of names
+        "barcode_min_tier": None,                  # old name of use_tier (all | high_confidence); when set, a run gives the result of the old versions
         "barcode_scan_criteria": ["separation", "heterozygote_excess"],
         "snp_scan": {"window_snps": 100, "n_pcs": 2, "mds_coords": 20, "z_outlier": 3.0,
                      "test_coords": 2, "merge_gap_windows": 3, "min_windows": 3,

@@ -50,7 +50,8 @@ step	statistic	value	definition
 05_network	slot_limit_violations_min2	0	families of at least 2 individuals whose partners cannot be split into two groups of mutually linked families
 06_structural_haplotypes	intervals_supplied	4	intervals given with --inversions
 06_structural_haplotypes	intervals_genotyped	7	intervals genotyped by local PCA (supplied and scanned)
-06_structural_haplotypes	intervals_high_confidence	5	intervals passing all five criteria
+06_structural_haplotypes	intervals_all_criteria	5	intervals that meet all five criteria
+06_structural_haplotypes	intervals_used	4	intervals used in the comparisons (rule: all)
 06_structural_haplotypes	scan_candidates	3	candidate intervals found by the scan (detected automatically, not validated)
 06_structural_haplotypes	supplied_recovered_by_scan	3	supplied intervals overlapped by a scan candidate
 06_structural_haplotypes	arrangement_tag_variants	138	DEL / DUP with a carrier-frequency difference between homokaryotype classes at or above the threshold

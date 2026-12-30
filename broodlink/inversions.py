@@ -12,6 +12,7 @@ frequent homokaryotype. The labels carry no ancestral meaning ("STD"/"INV" are n
 Everything found by the scan is "candidate, detected automatically, not validated".
 """
 from __future__ import annotations
+import os
 import time
 
 import numpy as np
@@ -142,7 +143,7 @@ def genotype_matrix(X, het, samples, unrel, fam_of, cfg, seed):
              "het_excess_p": p_het, "concordance_subset_vs_all": conc if use_unrel else np.nan, "minor_copies_in_fit": int(minor),
              "family_eta2": eta, "family_eta2_null_q": eta_q,
              **{f"pass_{k}": ("not evaluated" if v is None else ("pass" if v else "fail")) for k, v in crit.items()},
-             "tier": "high_confidence" if all(passed) and len(passed) == 5 else "candidate"}
+             "tier": "all_criteria" if all(passed) and len(passed) == 5 else "candidate"}
     ind = pd.DataFrame({"individual": samples, "genotype": lab, "genotype_forced": forced, "posterior": post, "pc1": pc1, "pc2": pc2, "het_inside": het,
                         "in_fit_subset": np.isin(np.arange(n), fit)})
     return ind, stats
@@ -178,6 +179,96 @@ def del_block(ms, chrom, start, end, cfg):
     Xk = X[keep]; Gk = blk[keep]
     het = np.where((Gk >= 0).sum(0) > 0, (Gk == 1).sum(0) / np.maximum((Gk >= 0).sum(0), 1), 0.0)
     return Xk, het, int(keep.sum())
+
+
+CRITERIA = ("separation", "heterozygote_excess", "concordance", "minor_copies", "family_eta2")
+SELECTION_COLS = ["interval", "source", "tier", "criteria_met", "criteria_failed", "criteria_not_evaluated", "used_in_tests", "why"]
+
+
+def selection_rule(cfg):
+    """-> (rule, set of names or None). rule: all_criteria | all | list | old_all | old_high_confidence (setting barcode_min_tier of older configs)."""
+    c = cfg["inversions"]; rule, old, names = str(c.get("use_tier", "all_criteria")), c.get("barcode_min_tier"), c.get("use_list")
+    if rule == "high_confidence":                                 # old word for the same thing
+        rule = "all_criteria"
+    if rule not in ("all_criteria", "all", "list"):
+        raise SystemExit(f"ERROR: inversions.use_tier is '{rule}': use all_criteria, all or list")
+    if rule == "list":
+        if not names:
+            raise SystemExit("ERROR: inversions.use_tier is list, but no list is given (inversions.use_list or --use-intervals FILE)")
+        if isinstance(names, str):
+            if not os.path.exists(names):
+                raise SystemExit(f"ERROR: list of intervals not found: {names}")
+            with open(names, encoding="utf-8-sig") as fh:
+                names = [x.split("\t")[0].strip() for x in fh if x.strip() and not x.startswith("#")]
+            names = names[1:] if names and names[0].lower() in ("interval", "name", "id") else names
+        return "list", {str(x) for x in names}
+    if names:
+        raise SystemExit("ERROR: a list of intervals is given (inversions.use_list), but inversions.use_tier is not list")
+    if old is not None and rule == "all_criteria":
+        if old not in ("all", "high_confidence", "all_criteria"):
+            raise SystemExit(f"ERROR: inversions.barcode_min_tier is '{old}': use all or high_confidence")
+        return ("old_all" if old == "all" else "old_high_confidence"), None
+    return rule, None
+
+
+def describes_all(rule):
+    """True when tag variants and sub-clusters are written for every genotyped interval (scan intervals too), as in the older versions."""
+    return rule == "all" or str(rule).startswith("old_")
+
+
+def select_intervals(S, given, cfg):
+    """Which intervals the comparisons use. S: summary table of step 06; given: names of supplied karyotypes (--haplotypes). One row per interval, nothing is dropped."""
+    rule, names = selection_rule(cfg); rows = []; scan_crit = cfg["inversions"]["barcode_scan_criteria"]
+    supplied = bool(len(S)) and S.source.astype(str).str.startswith("supplied").any()
+    for r in S.itertuples():
+        st = {k: str(getattr(r, "pass_" + k, "not evaluated")) for k in CRITERIA}; scan = str(r.source) == "scan"; g = str(r.interval) in given
+        bad = [k for k in CRITERIA if st[k] == "fail"]; na = [k for k in CRITERIA if st[k] not in ("pass", "fail")]; full = r.tier == "all_criteria"
+        two = all(st.get(k) == "pass" for k in scan_crit)
+        lack = "; ".join(x for x in ("fails: " + ", ".join(bad) if bad else "", "not evaluated: " + ", ".join(na) if na else "") if x)
+        if r.tier == "not genotyped" and not g:
+            use, why = False, "no karyotypes"
+        elif r.tier == "not genotyped" and rule != "list":
+            use, why = True, "karyotypes were supplied: the criteria could not be calculated"
+        elif rule == "list":
+            use = str(r.interval) in names; why = "in the list" if use else "not in the list"
+        elif rule.startswith("old_") and g:
+            use, why = True, "karyotypes were supplied"
+        elif scan and supplied:                                   # as before: with supplied intervals the scan is a comparison only
+            use, why = False, "found by the scan; the supplied intervals are used"
+        elif rule in ("all_criteria", "old_high_confidence") and not (scan and rule == "old_high_confidence"):
+            use = bool(full); why = "all five criteria met" if use else lack
+        elif scan and not g:
+            use = two; why = "criteria for scan intervals met (" + ", ".join(scan_crit) + ")" if use else "scan interval: " + lack
+        else:
+            use, why = True, "all intervals are used"
+        rows.append((str(r.interval), r.source, r.tier, sum(v == "pass" for v in st.values()), ",".join(bad), ",".join(na), "yes" if use else "no", why))
+    seen = {x[0] for x in rows}
+    for n in given:
+        if n not in seen:
+            use = rule != "list" or n in names
+            rows.append((n, "supplied genotypes (--haplotypes)", "", np.nan, "", ",".join(CRITERIA), "yes" if use else "no",
+                         ("in the list" if use else "not in the list") if rule == "list" else "karyotypes were supplied: the criteria cannot be calculated from them"))
+    T = pd.DataFrame(rows, columns=SELECTION_COLS)
+    if rule == "list" and names - set(T.interval):
+        raise SystemExit("ERROR: the list names intervals that this run does not have: " + ", ".join(sorted(names - set(T.interval))[:10]))
+    return T, rule
+
+
+def none_used_message(T, rule, cfg):
+    """Plain reason when no interval is left for the comparisons."""
+    n = len(T); f = {}
+    for x in list(T.criteria_failed) + list(T.criteria_not_evaluated):
+        for k in str(x).split(","):
+            if k: f[k] = f.get(k, 0) + 1
+    t = f"none of the {n} intervals is used (rule: {rule.replace('old_', '')}). "
+    if rule in ("all_criteria", "old_high_confidence"):
+        t += "No interval met all five criteria; not met or not evaluated: " + ", ".join(f"{k} in {v}" for k, v in sorted(f.items(), key=lambda q: -q[1])) + ". "
+        if T.criteria_not_evaluated.astype(str).str.contains("concordance").any():
+            t += f"concordance needs at least {cfg['inversions']['min_unrelated']} unrelated individuals (inversions.min_unrelated). "
+        if T.criteria_failed.astype(str).str.contains("family_eta2").any():
+            t += "family_eta2 needs families: with few or no families an interval cannot pass it. "
+        t += "To use all intervals on purpose, set inversions.use_tier: all (or --use-tier all)."
+    return t
 
 
 def genotype_intervals(intervals, snp, dels, samples, unrel, fam_of, cfg, seed):

@@ -43,7 +43,7 @@ COLUMN_DEFS = {
     "evidence": "SV classes whose sharing exceeds the Gate-2 bar", "status": "short form of link_class (or closed / not closed for families)",
     "component": "connected component of the network of kept links", "latent_parent": "bookkeeping label of a maximal set of mutually linked families; not a reconstructed parent",
     "min_family_size": "tier: only families of at least this size are considered", "interval": "structural-haplotype interval",
-    "tier": "high_confidence when all five criteria pass, otherwise candidate", "genotyped_from": "SNPs, or 'from deletions only'",
+    "tier": "all_criteria when all five criteria are met (clear groups of individuals, not proof of an inversion), otherwise candidate", "genotyped_from": "SNPs, or 'from deletions only'",
     "posterior": "posterior probability of the best genotype", "call": "genotype when the posterior reaches the call threshold, else unresolved",
     "best_genotype": "most probable genotype of the shared parent (0/0, 0/1, 1/1 = arrangement classes; labels carry no ancestral meaning)",
     "eta2_obs_median": "median over markers of the variance explained by family", "null_median_of_medians": "median over markers of the median eta squared after permuting family labels",
@@ -151,7 +151,8 @@ def statistics(run):
     if h:
         add("haplotypes", "intervals_supplied", h.get("n_intervals_supplied"), "intervals given with --inversions")
         add("haplotypes", "intervals_genotyped", h.get("n_intervals_genotyped"), "intervals genotyped by local PCA (supplied and scanned)")
-        add("haplotypes", "intervals_high_confidence", h.get("n_high_confidence"), "intervals passing all five criteria")
+        add("haplotypes", "intervals_all_criteria", h.get("n_all_criteria"), "intervals that meet all five criteria")
+        add("haplotypes", "intervals_used", h.get("n_used_in_tests"), f"intervals used in the comparisons (rule: {h.get('interval_rule')})")
         if h.get("scan_ran"):
             add("haplotypes", "scan_candidates", h.get("n_scan_candidates"), "candidate intervals found by the scan (detected automatically, not validated)")
             if "n_supplied_recovered" in h:
@@ -361,7 +362,7 @@ def methods_text(run):
         P.append(f"Large structural haplotypes were genotyped by local PCA (standardised dosage, three clusters on PC1 by one-dimensional k-means; individuals with a class posterior below "
                  f"{cfg['inversions']['ambiguous_posterior']} set to missing) and tiered on five criteria (separation >= {t['separation_sd']} SD, heterozygote excess in the middle cluster, "
                  f"concordance of subset and full-cohort calls >= {t['concordance']}, at least {t['min_minor_copies']} minor-arrangement copies, family eta squared above its permutation null): "
-                 f"{h.get('n_intervals_genotyped')} intervals genotyped, {h.get('n_high_confidence')} high confidence."
+                 f"{h.get('n_intervals_genotyped')} intervals genotyped, {h.get('n_all_criteria')} met all five criteria; {h.get('n_used_in_tests')} were used in the comparisons (rule: {h.get('interval_rule')}). The criteria show clear groups of individuals, not that an interval is an inversion."
                  + (f" An automatic scan (local PCA in windows of {cfg['inversions']['snp_scan']['window_snps']} SNPs, reimplemented from the published description; and linkage disequilibrium among deletions in "
                     f"{cfg['inversions']['del_scan']['window_bp']:,}-bp windows) proposed {h.get('n_scan_candidates')} candidate intervals, which are not validated." if h.get("scan_ran") else ""))
     b = s.get("barcode", {})

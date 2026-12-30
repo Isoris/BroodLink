@@ -20,6 +20,12 @@ Seed 1; 20,000 permutations for the nomination; 1,000 for the family effect.
 --haplotypes <karyotypes of the 41 intervals> --inversions <41 intervals.bed>
 --samples <sample order> --config <local config>`
 
+From 30 December 2026 the comparisons use only the intervals that meet all five criteria. To repeat
+the published numbers, which rest on all 41 intervals, add `--use-tier all`. For the shared parent
+of families F19, F1 and F3, stored karyotypes give 24 of 41 states at posterior >= 0.95 as published
+(25 at 0.90); with the 34 all-criteria intervals of the paper the same calculation gives 19 of 34
+(20 at 0.90). The state of an interval does not depend on the other intervals.
+
 | Quantity | Published | BroodLink | Status |
 |---|---|---|---|
 | Individuals analysed | 216 | 216 | reproduced |
@@ -110,7 +116,7 @@ rule) is covered by unit tests and by the synthetic run only.
 |---|---|---|---|
 | Karyotypes from SNPs: BroodLink's local-PCA genotyping on the stored per-interval SNP dosage, against the published calls (all 216 individuals, forced calls) | | median 98% of individuals identical per interval; at least 95% in 33 intervals, at least 90% in 35; 5 intervals below 80% (49-69%), all five in the "candidate" tier of the original; identical for all individuals in 5 intervals | **differs**. BroodLink fits the three clusters on the unrelated subset and projects the others; the script that made the published full-cohort calls was not found. Fitting on all individuals gives at least 95% in 38 intervals, minimum 66% |
 | Ambiguous genotypes set to missing | none (forced calls) | median 7% of individuals per interval | new rule in BroodLink |
-| Tiers | 34 high confidence, 7 candidate | 35 and 6; the same tier for 40 of 41 intervals | **differs** by one interval (criterion 5 is defined as "above the 95th percentile of the null" because the original comparison was not found) |
+| Tiers | 34 with all five criteria met, 7 with some | 35 and 6; the same tier for 40 of 41 intervals | **differs** by one interval (criterion 5 is defined as "above the 95th percentile of the null" because the original comparison was not found) |
 | Karyotypes from deletions alone, against the published calls | not published | 41 of 41 intervals genotyped; median concordance 0.94; at least 0.90 in 25 intervals, at least 0.80 in 33; minimum 0.45; median 19% of individuals ambiguous | new; deletion-only karyotypes are usable for most intervals, not all |
 | Sub-clusters inside arrangements supported by deletions | 32 of 37 splits (one class), 21 of 35 (the other) | 31 of 35 and 19 of 29 | **differs**: BroodLink's run used PC1 / PC2 of the deletion-based local PCA (no SNP input in this run) and sets ambiguous individuals to missing; the published values come from the SNP-based PCA |
 | Arrangement-tag deletions | 2,080 catalogued, 875 with tag strength >= 0.8 | 1,621 with difference >= 0.6, 905 with >= 0.8, 70 fully private | **differs**: the catalogue script was not found; BroodLink requires 5 called individuals per class (the catalogue required 20 and 10), keeps only differences >= 0.6 and uses its own deletion-based genotypes in this run |

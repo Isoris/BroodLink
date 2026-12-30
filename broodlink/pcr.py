@@ -560,7 +560,7 @@ def run_step(run):
     W = run.t.get("haplotypes", {}).get("genotypes")
     dls = [m for m in run.sets if m.klass == "DEL"]
     if W is None or W.shape[1] < 2:
-        return {}, summ, ("no", "", "skipped", "no structural-haplotype genotypes (step 06 produced none: give --inversions or --haplotypes, or let the scan find intervals)")
+        return {}, summ, ("no", "", "skipped", getattr(run, "no_interval_reason", "") or "no structural-haplotype genotypes (step 06 produced none: give --inversions or --haplotypes, or let the scan find intervals)")
     if not dls:
         return {}, summ, ("no", "", "skipped", "no deletion genotypes (give a deletion VCF or matrix with --gt)")
     dels = min(dls, key=lambda m: (-m.n, str(m.name)))

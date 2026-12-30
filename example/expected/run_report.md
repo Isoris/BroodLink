@@ -87,7 +87,8 @@ Simulated gels in `figures/` are drawn from the designed product sizes; they are
 | 05_network | slot_limit_violations_min2 | 0 |
 | 06_structural_haplotypes | intervals_supplied | 4 |
 | 06_structural_haplotypes | intervals_genotyped | 7 |
-| 06_structural_haplotypes | intervals_high_confidence | 5 |
+| 06_structural_haplotypes | intervals_all_criteria | 5 |
+| 06_structural_haplotypes | intervals_used | 4 |
 | 06_structural_haplotypes | scan_candidates | 3 |
 | 06_structural_haplotypes | supplied_recovered_by_scan | 3 |
 | 06_structural_haplotypes | arrangement_tag_variants | 138 |

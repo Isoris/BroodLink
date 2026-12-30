@@ -52,7 +52,7 @@ RECORD_COLUMNS = ("tag", "sire", "dam", "father", "mother")        # optional co
 DEFAULTS = {"fam_parents": "none", "fam_comment_line": True, "junction_model": "unresolved", "cc_min_family_size": None, "min_called_per_group": 3,
             "class_0_label": "class_0", "class_2_label": "class_2", "population_columns": ["population", "pop", "group"]}
 LONG_COLS = ["fish_id", "feature_id", "feature_level", "value", "value_type", "quality", "state", "reason", "estimator"]
-ANN_COLS = ["feature_id", "feature_level", "chrom", "start", "end", "length_bp", "inversion", "svtype", "source", "tier",
+ANN_COLS = ["feature_id", "feature_level", "chrom", "start", "end", "length_bp", "inversion", "svtype", "source", "tier", "used_in_tests", "used_why",
             "tagged_arrangement", "tag_strength", "fully_private", "allele_counted", "coordinate_note"]
 FREQ_COLS = ["feature_id", "feature_level", "group_level", "group", "n_fish", "n_called", "n_0", "n_1", "n_2", "frequency", "state"]
 FIX_COLS = ["feature_id", "feature_level", "group_level", "group_a", "group_b", "n_called_a", "n_called_b", "fixed_in_a", "fixed_in_b"]
@@ -287,7 +287,7 @@ def karyotype_features(W, calls_long, info, coords, c):
                 rows.append((s, n, "inversion", np.nan, "copies_of_class_2_arrangement", np.nan, "NOT_TESTABLE", "no genotype for this fish at this interval", est))
         co = coords.get(n)
         ann.append({"feature_id": n, "feature_level": "inversion", "chrom": co[0] if co else "", "start": co[1] if co else np.nan, "end": co[2] if co else np.nan,
-                    "length_bp": (co[2] - co[1]) if co else np.nan, "inversion": n, "svtype": "structural_haplotype", "source": src, "tier": ii.get("tier", ""),
+                    "length_bp": (co[2] - co[1]) if co else np.nan, "inversion": n, "svtype": "structural_haplotype", "source": src, "tier": ii.get("tier", ""), "used_in_tests": ii.get("used", ("", ""))[0], "used_why": ii.get("used", ("", ""))[1],
                     "tagged_arrangement": "", "tag_strength": np.nan, "fully_private": "", "allele_counted": c["class_2_label"],
                     "coordinate_note": "as supplied for the interval (BED: 0-based start, end exclusive)" if co else "no coordinates known for this interval"})
     return pd.DataFrame(rows, columns=LONG_COLS), pd.DataFrame(ann, columns=ANN_COLS)
@@ -324,7 +324,7 @@ def tag_features(tags, sv_sets, fish, c):
                     rows.append((s, fid, "variant", np.nan, "alt_allele_copies", np.nan, "NOT_TESTABLE",
                                  "no genotype call in the SV input" if v == -1 else "fish absent from the SV input", "genotype call of the SV input (GT)"))
             ann.append({"feature_id": fid, "feature_level": "variant", "chrom": str(t.chrom), "start": int(t.start) - 1, "end": int(max(t.end, t.start)),
-                        "length_bp": int(t.length_bp), "inversion": str(t.interval), "svtype": str(t.svtype), "source": ms.source, "tier": "",
+                        "length_bp": int(t.length_bp), "inversion": str(t.interval), "svtype": str(t.svtype), "source": ms.source, "tier": "", "used_in_tests": "", "used_why": "",
                         "tagged_arrangement": lab.get(str(t.tagged_arrangement), str(t.tagged_arrangement)), "tag_strength": float(t.difference),
                         "fully_private": bool(t.fully_private), "allele_counted": "ALT (the deletion / duplication allele)",
                         "coordinate_note": "from the VCF record: start = POS - 1, end = END"})
@@ -566,13 +566,16 @@ def write_exports(run):
             n = write_gcta(np.asarray(Kc, float), oid, fidm, cnt, os.path.join(d, f"grm_{_safe(k)}"))
             add(f"grm_{_safe(k)}.grm.gz", n * (n + 1) // 2, f"GRM of marker class {k} (VanRaden; step 09) in the text format of GCTA: row index, column index, number of markers of the class" + ("" if cnt is not None else " (NA: the count is not in the table of step 09)") + f", value; lower triangle with the diagonal; indices follow grm_{_safe(k)}.grm.id (FID, IID).")
     # ---- features: karyotypes and arrangement-tag variants
-    W = run.t.get("haplotypes", {}).get("genotypes")
+    W = run.t.get("haplotypes", {}).get("genotypes_all")            # every interval; used_in_tests says which ones the comparisons use
+    W = run.t.get("haplotypes", {}).get("genotypes") if W is None else W
     feat_long, feat_ann, ids_all, G_all = [], [], [], []
     if W is not None and W.shape[1] >= 2:
         W = W.set_index(W.individual.astype(str)).reindex(fish).fillna(-1)
         W["individual"] = fish
-        II = run.t["haplotypes"].get("interval_info")
-        info = {str(r.interval): {"source": r.source, "tier": r.tier, "markers": r.markers} for r in II.itertuples()} if II is not None else {}
+        II = run.t["haplotypes"].get("interval_info_all"); II = run.t["haplotypes"].get("interval_info") if II is None else II
+        SEL = run.t["haplotypes"].get("selection")
+        sel = {str(a): (u, y) for a, u, y in zip(SEL.interval, SEL.used_in_tests, SEL.why)} if SEL is not None and len(SEL) else {}
+        info = {str(r.interval): {"source": r.source, "tier": r.tier, "markers": r.markers, "used": sel.get(str(r.interval), ("", ""))} for r in II.itertuples()} if II is not None else {}
         KL, KA = karyotype_features(W, run.t["haplotypes"].get("per_individual"), info, run.interval_coords(), c)
         feat_long.append(KL); feat_ann.append(KA)
         names = [x for x in W.columns if x != "individual"]

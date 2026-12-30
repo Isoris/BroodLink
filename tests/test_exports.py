@@ -145,7 +145,7 @@ def named_run(tmp_path_factory, quick_cfg):
     bed.write_text("".join(f"{r[0]}\t{r[1]}\t{r[2]}\tA{i + 1}\n" for i, r in enumerate(rows)), encoding="utf-8")
     args = ["--relatedness", os.path.join(DATA, "relatedness.tsv"), "--bisnp", os.path.join(DATA, "snps.beagle.gz"), "--gt", os.path.join(DATA, "sv.vcf.gz"),
             "--inversions", str(bed), "--samples", os.path.join(DATA, "samples.tsv"), "--depth", os.path.join(DATA, "depth.tsv"),
-            "--genes", os.path.join(DATA, "genes.gff3"), "--config", quick_cfg, "--no-inversion-scan", "--quiet"]
+            "--genes", os.path.join(DATA, "genes.gff3"), "--config", quick_cfg, "--no-inversion-scan", "--quiet", "--use-tier", "all"]
     out = str(d / "out")
     main(["run", *args, "--out", out, "--no-figures"])
     return out, args, rows

@@ -97,7 +97,8 @@ The contract is [docs/INTERFACE.md](docs/INTERFACE.md). In short:
 - Step status in the run report: benchmarked, provisional, reimplemented from Methods, skipped.
 - Link status: supported, Gate-1 only, provisional (a family below the audit size),
   rejected, nominated not audited.
-- Interval tier: high confidence (five criteria), candidate; scan intervals are always
+- Interval tier: all five criteria met (`all_criteria`), candidate; the comparisons use the first
+  unless `inversions.use_tier` says otherwise; this is no proof of an inversion; scan intervals are always
   "candidate, detected automatically, not validated".
 - Barcode call: `0/0`, `0/1`, `1/1` at posterior >= 0.90, else unresolved.
 - Exports: `CALLED`, `LOW_SIGNAL`, `NOT_TESTABLE`, with a reason; a missing value is never 0.

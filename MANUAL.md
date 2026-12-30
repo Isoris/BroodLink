@@ -53,6 +53,13 @@ Points that matter:
   their names from this file.
 - **Interval names** are free: `A1`, `inv_LG08_1`, or nothing (then `chrom:start-end`). Use
   the same names in the BED and in the `--haplotypes` table.
+- **Which intervals are used.** By default the comparisons (arrangements, PCR markers, breeding,
+  plan, family effect, barcode) use the intervals that meet all five criteria. The others stay in
+  the tables and exports, marked `used_in_tests = no` with the reason. `--use-tier all` uses every
+  interval; `--use-intervals names.txt` uses the ones you name. Corrections for many tests count
+  only the intervals used. When the criteria cannot be calculated for your own karyotypes (no
+  SNPs), these are used and the table says so. Fewer than 30 unrelated fish: no interval can meet
+  all five criteria, and the run tells you what to do.
 - **Family labels.** BroodLink names families by size (`F1` = largest). To keep the labels
   of an earlier run, pass its `02_families/family_membership.tsv` with `--families`.
 - **Removing samples.** QC only flags. List the samples to remove under
@@ -135,6 +142,8 @@ capability table that says for each step whether it ran in a benchmarked mode.
 | Which families may share a parent, and how far was each link checked? | `05_network/network_links.tsv` (`status`) |
 | Which families form a pedigree component? | `exports/components.tsv`, `exports/covariates.tsv` (`cc`) |
 | Karyotype of each fish at each interval | `06_structural_haplotypes/structural_haplotype_genotypes.tsv` |
+| Which intervals were used, and why were others left out? | `06_structural_haplotypes/interval_selection.tsv` |
+| Karyotypes of the intervals that were left out | `06_structural_haplotypes/structural_haplotype_genotypes_all.tsv` |
 | Which deletions and duplications tag an arrangement? | `06_structural_haplotypes/arrangement_tag_variants.tsv` |
 | Genotype of a shared parent at each interval | `07_barcode/shared_parent_barcode.tsv` |
 | Does each fish fit its family, and does a link hold, on markers that did not build them? | `heldout/fish_leave_one_out.tsv`, `heldout/leave_one_edge_out.tsv` |
