@@ -148,7 +148,9 @@ def run_audit(nom, unit_of, audit_sets, cfg, seed, single_input=False):
             matched = np.array(matched); obs = g1[col].to_numpy(); omed = float(np.median(obs))
             info.update({"threshold_median_of_gate1_pass": omed, "null_median": float(np.median(matched)),
                          "n_null_values": len(matched), "p_one_sided": float((1 + (matched >= omed).sum()) / (1 + len(matched))),
-                         "null_p99": float(np.quantile(matched, 0.99))})
+                         "null_p99": float(np.quantile(matched, 0.99)),
+                         "n_above_null_p99": int((obs > np.quantile(matched, 0.99)).sum()), "n_above_median": int((obs > omed).sum()),
+                         "n_above_median_expected_by_chance": float(len(obs) * (matched > omed).mean())})
             E.loc[g1.index, f"pairP_{k}"] = pairp
             warn_draws_each(warned, nn, f"Gate 2, P per pair, {k}", limit=a["k_match"])
             warn_draws_each(warned, [len(matched)], f"Gate 2, P of the median, {k}", limit=a["k_match"] * len(g1))

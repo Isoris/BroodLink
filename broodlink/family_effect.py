@@ -59,7 +59,7 @@ def family_effect(ms, fam_of, cfg, seed, n_perm=None):
     row = {**base, "n_tested": m, "eta2_obs_median": float(np.median(o)),
            "null_median_of_medians": float(np.median(d.null_median)),
            "pct_above_null_median": 100 * float((d.eta2_obs > d.null_median).mean()),
-           "pct_above_null_p95": 100 * float((d.eta2_obs > d.null_p95).mean()),
+           "pct_above_null_p95": 100 * float((d.eta2_obs > d.null_p95).mean()), "pct_above_null_p95_expected": 5.0,
            "pct_above_all_permutations": 100 * float((d.eta2_obs > d.null_max).mean()),
            "n_BH_0.05": kmax, "n_permutations": n_perm, "note": note}
     return d, row

@@ -346,7 +346,9 @@ def methods_text(run):
                  f"allele frequency {au['af_min']}-{au['af_max']}). Gate 1 compared the per-marker likelihood of one shared parent and of two shared parents with that of unrelated parents "
                  f"(genotype error {au['genotype_error']}); a pair was compatible when the first log ratio was positive and the second negative. "
                  + ("Gate 2 compared the sharing of inherited structural variants with the " + str(au["k_match"]) + " non-nominated pairs nearest in the Gate-1 score, once per variant class; "
-                    "a link was supported when its sharing exceeded the median of the Gate-1-compatible pairs in at least one class. " if a.get("gate2") else "No structural-variant class was available for Gate 2. ")
+                    "a link was supported when its sharing exceeded the median of the Gate-1-compatible pairs in at least one class. "
+                    + "".join(f"{k}: {g['n_above_null_p99']} of {g['n_gate1_pass']} compatible pairs shared more than 99 % of the comparison pairs, and {g['n_above_median']} more than the median of the compatible pairs "
+                              f"({g['n_above_median_expected_by_chance']:.1f} expected if they shared like the comparison pairs). " for k, g in a["gate2"].items() if "n_above_null_p99" in g) if a.get("gate2") else "No structural-variant class was available for Gate 2. ")
                  + f"Of {a.get('n_nominated_auditable')} nominated auditable pairs, {a.get('n_gate1_pass')} passed Gate 1, {a.get('n_rejected')} were rejected and {a.get('n_supported')} were supported."
                  + (" Links are labelled single-input, provisional." if run.single_input else ""))
     elif n.get("n_unit_pairs"):

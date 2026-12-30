@@ -308,7 +308,7 @@ def add_to_run(run, B, members, junctions):
         RC, s = recurrence.run(min(dls, key=lambda m: (-m.n, str(m.name))) if dls else None, members, junctions, run.cfg, run.seed)
         out["recurrence"] = s
         if len(RC):
-            run.put("barcode", "recurrence", RC, "junction_recurrence.tsv", "Per junction family (its first two supported links): does one parental pair of the junction family recur in both partner families? Slot scores from rare deletions clustered by co-transmission inside the junction family, the statistic, and a null of pseudo-chains built from families not linked to the junction (mean, maximum, number, empirical P). A candidate, not a proof.")
+            run.put("barcode", "recurrence", RC, "junction_recurrence.tsv", "Per junction family (its first two supported links): does one parental pair of the junction family recur in both partner families? Slot scores from rare deletions clustered by co-transmission inside the junction family, the statistic, and a null of pseudo-chains built from families not linked to the junction (mean, maximum, number, empirical P). A candidate, not a proof. " + f"{s['n_candidate']} of {s['n_junctions_tested']} tested junction families are candidates; up to {s['n_candidate_expected_by_chance']:.2g} would be expected by chance.")
     except Exception as exc:
         run.note(f"barcode: recurrence test of the junction families not computed ({type(exc).__name__}: {exc})")
         out["recurrence"] = {"ran": False, "why": f"{type(exc).__name__}: {exc}"}

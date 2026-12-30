@@ -120,5 +120,5 @@ def run(ms, members, junctions, cfg, seed):
     if len(ok):
         c = settings(cfg)
         warn_draws_each(T, ok.n_null, "recurrence test of the junction families", c["p_max"] * STRICT, limit=c["n_null_max"])
-    return T, {"ran": bool(len(ok)), "n_junctions_tested": int(len(ok)), "n_candidate": int((ok.verdict == "candidate").sum()) if len(ok) else 0,
+    return T, {"ran": bool(len(ok)), "n_junctions_tested": int(len(ok)), "n_candidate": int((ok.verdict == "candidate").sum()) if len(ok) else 0, "n_candidate_expected_by_chance": len(ok) * settings(cfg)["p_max"],
                "settings": settings(cfg), "why": "" if len(ok) else ("no deletion input" if ms is None else"no junction family with two supported links, or too few rare deletions")}
