@@ -119,6 +119,41 @@ def write_genes(out, seed=7, genes_per_chrom=40):
     return k
 
 
+def write_mito(out, seed, n_sites=120, n_diff=12):
+    """mito_counts.tsv: reads per base at the mitochondrial sites of every fish, from the couples of truth/truth_families.tsv, and truth/truth_mothers.tsv.
+    The couples are split into mothers and fathers so that every parent has one sex. Mothers that two families share carry a type of
+    their own, all others one of two common types. Own random stream: the other files do not depend on this one."""
+    rng = np.random.default_rng([seed, 77]); T = pd.read_csv(os.path.join(out, "truth", "truth_families.tsv"), sep="\t", dtype=str).fillna("")
+    couples = T[(T.parent_1 != "") & (T.parent_2 != "")].drop_duplicates("family").sort_values("family"); sex, todo = {}, []
+    for a, b in zip(couples.parent_1, couples.parent_2):
+        todo.append((a, b))
+    while todo:
+        k = next((i for i, (a, b) in enumerate(todo) if a in sex or b in sex), 0); a, b = todo.pop(k)
+        if a not in sex and b not in sex:
+            sex[a] = "mother" if sum(v == "mother" for v in sex.values()) % 2 == 0 else "father"
+        for x, y in ((a, b), (b, a)):
+            if x in sex and y not in sex:
+                sex[y] = "father" if sex[x] == "mother" else "mother"
+        if sex[a] == sex[b]:
+            raise SystemExit(f"parents {a} and {b} cannot be given two sexes")
+    mother = {f: (a if sex[a] == "mother" else b) for f, a, b in zip(couples.family, couples.parent_1, couples.parent_2)}
+    n = pd.Series(mother).value_counts(); types, own = {}, 2
+    for m in sorted(n.index):
+        if n[m] > 1: types[m] = own; own += 1
+        else: types[m] = int(rng.random() < .3)
+    base = rng.integers(0, 4, n_sites); seq = np.tile(base, (own, 1))
+    for t in range(1, own):
+        d = rng.choice(n_sites, n_diff, replace=False); seq[t, d] = (seq[t, d] + 1 + rng.integers(0, 3, n_diff)) % 4
+    rows = []
+    for r in T.sort_values("individual").itertuples():
+        t = types[mother[r.family]] if r.family in mother else 0
+        for j in range(n_sites):
+            c = np.bincount([seq[t, j] if rng.random() > .005 else int(rng.integers(0, 4)) for _ in range(int(rng.poisson(10)))], minlength=4)
+            rows.append((r.individual, 100 + 130 * j, *c))
+    pd.DataFrame(rows, columns=["individual", "pos", *"ACGT"]).to_csv(os.path.join(out, "mito_counts.tsv"), sep="\t", index=False, lineterminator="\n")
+    pd.DataFrame([dict(family=f, mother=m, planted_type=types[m]) for f, m in sorted(mother.items())]).to_csv(os.path.join(out, "truth", "truth_mothers.tsv"), sep="\t", index=False, lineterminator="\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.dirname(os.path.abspath(__file__)))
@@ -359,6 +394,7 @@ def main():
                   "what": ["low-coverage sample", "identical genotypes (pair)", "identical genotypes (pair)"]}
                  ).to_csv(os.path.join(tdir, "truth_qc.tsv"), sep="\t", index=False, lineterminator="\n")
     n_genes = write_genes(out, a.seed)
+    write_mito(out, a.seed)
     print(f"wrote {N} individuals, {len(snp)} SNPs, {int(keep.sum())} SV calls, {len(INVERSIONS)} structural haplotypes, {n_genes} genes to {out}")
 
 

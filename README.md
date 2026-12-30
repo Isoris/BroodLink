@@ -108,7 +108,7 @@ broodlink run --relatedness tests/data/relatedness.tsv --bisnp tests/data/snps.b
     --gt tests/data/sv.vcf.gz --inversions tests/data/inversions.bed \
     --mask tests/data/callable.bed --genome tests/data/genome.fai \
     --samples tests/data/samples.tsv --depth tests/data/depth.tsv \
-    --genes tests/data/genes.gff3 \
+    --genes tests/data/genes.gff3 --mito tests/data/mito_counts.tsv \
     --config example/config.example.yaml --out broodlink_out
 ```
 
@@ -203,6 +203,7 @@ broodlink_out/
   arrangements/ (0.3.0.dev0: diversity, divergence and sub-clusters of the two arrangements of every inversion)
   structural_variants/ (0.3.0.dev0: catalogue, linkage and blocks, rare deletions shared per link, checks, second caller)
   heldout/ (0.3.0.dev0: families and links tested on markers that did not build them)
+  mitochondria/ (0.3.0.dev0: mitochondrial types and the parent that linked families share, with --mito)
   roh/ (0.3.0.dev0: F_ROH and intervals inside runs of homozygosity, with --roh)
   breeding/ (0.3.0.dev0: every pair, pairing plans, component markers with microsatellites, diversity, sampling, marker priority)
 ```

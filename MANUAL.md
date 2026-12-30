@@ -75,8 +75,9 @@ What runs with which inputs:
 | Command | What it does |
 |---|---|
 | `broodlink plan` | which fish to cross with which, as one page; from a VCF, known markers, PCR bands or karyotypes [EXPERIMENTAL] |
-| `broodlink run` | every step, then tables, figures, tracks, reports, exports, `arrangements/`, `structural_variants/`, `heldout/`, `roh/`, `breeding/` and `START_HERE.html` |
+| `broodlink run` | every step, then tables, figures, tracks, reports, exports, `arrangements/`, `structural_variants/`, `heldout/`, `roh/`, `mitochondria/`, `breeding/` and `START_HERE.html` |
 | `broodlink crossing` | the crossing tables alone, from a karyotype table and a kinship table [EXPERIMENTAL] |
+| `broodlink mito` | mitochondrial types alone: which parent two linked families share, and fish with another mother than their family [EXPERIMENTAL] |
 | `broodlink qc`, `relatedness`, `families`, `nominate`, `audit`, `network`, `haplotypes`, `barcode`, `family-effect`, `concordance`, `pcr-markers` | one step again; earlier steps are read from `--out`, later steps are not re-run |
 | `broodlink report` | tables, figures, tracks, reports and exports again from the tables in `--out` |
 | `broodlink export` | the folder `exports/` again, nothing else (pedigree files and sex columns [METHOD NOT YET CORRECT]) |
@@ -85,6 +86,25 @@ What runs with which inputs:
 
 Give the same input options to a later command as to the run. Useful options: `--seed`,
 `--permutations N` (quick tests), `--no-figures`, `--quiet`, `--no-inversion-scan`.
+
+### 4.0 `broodlink mito`
+
+`broodlink mito --mito calls.vcf.gz --families families.tsv --links 05_network/network_links.tsv --out DIR`, or `--mito` in a full run.
+
+- **Input**: a VCF called on the mitochondrial sequence (`--mito-contig` when the file holds others), read counts per site
+  (`individual, pos, A, C, G, T`), an aligned FASTA, or a table `individual, type`. Reads must be mapped to a mitochondrial
+  sequence of the same species; an assembly without one, or with that of another species, needs its own mapping first.
+- **Different types**: the shared parent is not the mother. If the link is true, it is the father. Take care when a family
+  has one typed fish only (column `caution`).
+- **Same type**: the mother is favoured when the type is rare among the other families. A common type says nothing.
+  Sisters carry one type, so the same type is no proof of one female.
+- **Few reads**: below about five reads per site, reading errors look like differences. The limit is then raised from the differences
+  between full sibs (`types.tsv`), and more links stay open. Ten reads are enough.
+- **One or two different sites** stay open: too few for two types, too many for one.
+- Type two or more fish per family. Raise `--prior-mother` where one female is usually spawned with several males, lower it
+  where one male is used with several females.
+- **Example**: `tests/data/mito_counts.tsv` (synthetic; the true mothers are in `tests/data/truth/truth_mothers.tsv`). It also shows the limit of the method: families TF03 and TF04 share their
+  father, but both mothers carry one fairly rare type by chance, and the mother is favoured (0.79 to 0.86). A probability of 0.86 is wrong for about one such pair in seven.
 
 ### 4.1 `broodlink plan`
 
@@ -118,6 +138,8 @@ capability table that says for each step whether it ran in a benchmarked mode.
 | Which deletions and duplications tag an arrangement? | `06_structural_haplotypes/arrangement_tag_variants.tsv` |
 | Genotype of a shared parent at each interval | `07_barcode/shared_parent_barcode.tsv` |
 | Does each fish fit its family, and does a link hold, on markers that did not build them? | `heldout/fish_leave_one_out.tsv`, `heldout/leave_one_edge_out.tsv` |
+| Do two linked families share their mother or their father (with `--mito`)? | `mitochondria/link_parent.tsv` |
+| Is a fish in the wrong family (with `--mito`)? | `mitochondria/fish_types.tsv`, column `agrees_with_family` |
 | How inbred is each fish (with `--roh`)? | `roh/froh_per_fish.tsv` |
 | How different are the two arrangements of an inversion, and is that more than any window of the genome shows? | `arrangements/diversity.tsv`, `arrangements/control_windows.tsv` |
 | Does an inversion follow sex, batch or another column of my sample sheet? | `arrangements/sample_columns.tsv` |

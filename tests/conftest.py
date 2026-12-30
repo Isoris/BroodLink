@@ -16,7 +16,7 @@ from broodlink.cli import main  # noqa: E402
 
 FULL = ["--relatedness", os.path.join(DATA, "relatedness.tsv"), "--bisnp", os.path.join(DATA, "snps.beagle.gz"), "--gt", os.path.join(DATA, "sv.vcf.gz"),
         "--inversions", os.path.join(DATA, "inversions.bed"), "--mask", os.path.join(DATA, "callable.bed"), "--genome", os.path.join(DATA, "genome.fai"),
-        "--samples", os.path.join(DATA, "samples.tsv"), "--depth", os.path.join(DATA, "depth.tsv"), "--genes", os.path.join(DATA, "genes.gff3"),
+        "--samples", os.path.join(DATA, "samples.tsv"), "--depth", os.path.join(DATA, "depth.tsv"), "--genes", os.path.join(DATA, "genes.gff3"), "--mito", os.path.join(DATA, "mito_counts.tsv"),
         "--config", EXAMPLE_CFG]
 
 QUICK_CFG = """seed: 1

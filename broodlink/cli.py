@@ -41,6 +41,8 @@ def add_inputs(p):
     g.add_argument("--centromeres", metavar="BED", help="candidate centromeres (chrom, start, end): intervals that overlap one are the focal intervals when --focal is not given; optional, folder breeding/ only")
     g.add_argument("--roh", metavar="FILE", help="runs of homozygosity called by another program: TSV with a header (fish, chrom, start, end) or BED with the fish ID in column 4; optional, needs --genome; folder roh/ and the F_ROH columns of breeding/")
     g.add_argument("--roh-one-based", action="store_true", help="the coordinates of --roh are 1-based inclusive (for example PLINK .hom); default 0-based, end exclusive")
+    g.add_argument("--mito", metavar="FILE", help="mitochondrial calls: VCF, read counts (individual, pos, A, C, G, T), aligned FASTA, or a table individual, type; optional, folder mitochondria/ (which parent linked families share)")
+    g.add_argument("--mito-contig", metavar="NAME", help="mitochondrial sequence of the VCF of --mito, when the file holds others")
     o = p.add_argument_group("run")
     o.add_argument("--auto-exclude", action="store_true", help="remove low-coverage samples and one sample of each pair with identical genotypes (default: flag only)")
     o.add_argument("--out", default="broodlink_out", metavar="DIR")
@@ -71,8 +73,9 @@ def build_parser():
     add_inputs(sub.add_parser("variants", help=f"{maturity.EXPERIMENTAL} rewrite only the folder structural_variants/ (catalogue, linkage by distance, deletions shared per link) from the tables in --out"))
     add_inputs(sub.add_parser("heldout", help=f"{maturity.EXPERIMENTAL} rewrite only the folder heldout/ (families, slots and links tested on held-out markers) from the tables in --out"))
     add_inputs(sub.add_parser("roh", help=f"{maturity.EXPERIMENTAL} rewrite only the folder roh/ (F_ROH and intervals inside runs of homozygosity; needs --roh and --genome) from the tables in --out"))
-    from . import crossing, plan
+    from . import crossing, mito, plan
     crossing.add_parser(sub)
+    mito.add_parser(sub)
     plan.add_parser(sub, add_inputs)
     sub.add_parser("maturity", help="print the maturity label of every step, part and export file as a table (component, kind, maturity, note)")
     sp = sub.add_parser("sweep", help="parameter sweeps with a discriminator for every setting (synthetic data by default)")
@@ -108,6 +111,9 @@ def main(argv=None):
     if a.cmd == "crossing":
         from .crossing import run as run_crossing
         run_crossing(a); return 0
+    if a.cmd == "mito":
+        from .mito import main as run_mito
+        run_mito(a); return 0
     from .io import set_verbosity
     if a.cmd == "plan":
         from . import plan

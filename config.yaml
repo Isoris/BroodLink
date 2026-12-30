@@ -360,6 +360,15 @@ roh:
   class_breaks_bp: [100000, 1000000]         # shortest tract counted, then the lower limits of the longer classes
   control_windows: 200                       # windows of the interval length drawn on the same chromosome
   permutations: 10000                        # random subsets of the size of the unrelated subset
+mito:
+  min_depth: 2                               # reads needed to call a mitochondrial base
+  major_share: 0.8                           # share of the reads the main base needs
+  min_different_sites: 3                     # two types differ at this many sites or more ...
+  error_share: 0.02                          # ... and at more than this share of the variable sites compared
+  sib_noise_factor: 4                        # ... and at this many times the median difference between two fish of one family
+  min_site_share: 0.1                        # share of the variable sites a fish needs; its bases must also fit one type only
+  prior_mother: 0.5                          # probability of a shared mother before the test
+  favoured: 0.75                             # smallest estimate from which the mother is called favoured
 figures:
   dpi: 450
   individual_noun: individuals

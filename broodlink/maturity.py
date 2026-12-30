@@ -80,6 +80,7 @@ PARTS = {
     "heldout.topology": (EXPERIMENTAL, "parity with the tables of the original cohort and planted slots; no path with known parents was tested"),
     "heldout.links": (EXPERIMENTAL, "parity with the tables of the original cohort and planted links; conditional on the links found from relatedness, and the classes of the link audit are not independent evidence"),
     "roh": (EXPERIMENTAL, "parity with the tables of the original cohort and known answers; the runs of homozygosity come from another program and are not checked here"),
+    "mito": (EXPERIMENTAL, "planted types, wrong fish and shared mothers are recovered, and the result of the original cohort is returned; no family with a known mother was tested; sisters carry one type, so the same type is no proof of one female"),
     "exports.pedigree": (NOT_CORRECT, PEDIGREE_NOTE),
     "exports.sex": (NOT_CORRECT, SEX_NOTE),
 }

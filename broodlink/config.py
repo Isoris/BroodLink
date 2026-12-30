@@ -213,6 +213,15 @@ DEFAULTS = {
         "control_windows": 200,                    # new in BroodLink: windows of the interval length drawn on the same chromosome
         "permutations": 10000,                     # random subsets of the size of the unrelated subset
     },
+    # folder mitochondria/: mitochondrial types and the parent that linked families share (needs --mito)
+    "mito": {
+        "min_depth": 2, "major_share": 0.8,        # reads needed at a site, and the share of the main base (original study)
+        "min_different_sites": 3, "error_share": 0.02,   # two types: at least this many sites, and more than this share of the variable sites compared
+        "sib_noise_factor": 4,                     # and at least this many times the median difference between two fish of one family (noise of the reads)
+        "min_site_share": 0.1,                     # share of the variable sites a fish (or a pair of families) needs; the bases must also fit one type only
+        "prior_mother": 0.5,                       # before the test; higher where one female is used with several males
+        "favoured": 0.75,                          # smallest estimate from which the mother is called favoured
+    },
     "figures": {
         "dpi": 450,                                # raster resolution of the PNG files
         "individual_noun": "individuals",          # word printed in figures for the individuals of the cohort (e.g. fish)

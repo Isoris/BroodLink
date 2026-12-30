@@ -117,6 +117,7 @@ and 1,000. The biSNP R0 panel of `fig06` uses the R0 column of the relatedness t
 | Map of structural variants and intervals | `fig22` |
 | Deletions shared per link, network | `structural_variants/shared_deletions_per_link.tsv`, `fig23` |
 | Structural-variant catalogue, linkage, blocks, checks, second caller | `structural_variants/*`, `fig24` |
+| Mitochondrial types and the shared parent | `mitochondria/*`, `fig25` |
 | Held-out validation of families and links; runs of homozygosity | `heldout/*`; `roh/*` |
 
 ## Out of scope

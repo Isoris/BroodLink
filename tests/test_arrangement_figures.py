@@ -91,4 +91,4 @@ def test_figures_from_a_run(named_run):  # noqa: F811
     R = draw(types.SimpleNamespace(out=out, sets=[calls(["chr1"])], genome={"chr1": 7_500_000}, interval_coords=dict))
     assert all(isinstance(R[k], list) for k in ("fig_diversity", "fig_profile", "fig_genome_map", "fig_shared", "fig_variants")), R
     assert not [b for k in R.values() if isinstance(k, list) for f in k for b in inside_page(f)]
-    assert [x[0] for x in FIGURES[-6:]] == NEW                       # appended: earlier numbers do not change
+    assert [x[0] for x in FIGURES[-7:-1]] == NEW                     # appended: earlier numbers do not change
